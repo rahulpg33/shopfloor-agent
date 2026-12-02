@@ -1,5 +1,16 @@
 """MCP server exposing factory tools for the shopfloor agent."""
 
+from typing import Literal
+
+from mcp.server import MCPServer
+
+from shopfloor_agent.db import get_connection
+
+# Who created tickets via MCP. In M5 this will come from the logged-in user (JWT), never from the AI.
+CREATED_BY = "mcp_agent"
+
+mcp = MCPServer("shopfloor")
+
 from mcp.server import MCPServer
 
 from shopfloor_agent.db import get_connection
@@ -83,6 +94,42 @@ def check_spare_part(machine_id: str) -> dict:
         ).fetchall()
 
     return {"machine": machine, "parts": parts}
+
+@mcp.tool()
+def create_ticket(machine_id: str, title: str, priority: Literal["low", "medium", "high"]) -> dict:
+    """Create a new maintenance ticket for a machine.
+
+    Use this only when the user clearly asks to report a problem or open a ticket.
+    If you are unsure about the machine ID, check it first with get_machine_status.
+
+    Args:
+        machine_id: The machine ID, for example "CNC-03".
+        title: Short description of the problem, 5 to 200 characters.
+        priority: "low", "medium" or "high".
+    """
+    cleaned_id = machine_id.strip().upper()
+    cleaned_title = title.strip()
+    cleaned_priority = priority.strip().lower()
+
+    if cleaned_priority not in ("low", "medium", "high"):
+        return {"error": "priority must be 'low', 'medium' or 'high'."}
+    if not 5 <= len(cleaned_title) <= 200:
+        return {"error": "title must be 5 to 200 characters long."}
+
+    with get_connection() as conn:
+        machine = conn.execute("SELECT id FROM machines WHERE id = %s", (cleaned_id,)).fetchone()
+        if machine is None:
+            return {"error": f"No machine with ID '{machine_id}'. Example IDs: CNC-03, WLD-01."}
+
+        ticket = conn.execute(
+            "INSERT INTO tickets (machine_id, title, priority, created_by) "
+            "VALUES (%s, %s, %s, %s) "
+            "RETURNING id, machine_id, title, priority, status, created_by, created_at",
+            (cleaned_id, cleaned_title, cleaned_priority, CREATED_BY),
+        ).fetchone()
+
+    ticket["created_at"] = ticket["created_at"].isoformat()
+    return {"created": ticket}
 
 def main() -> None:
     """Start the MCP server (it talks over stdin/stdout)."""

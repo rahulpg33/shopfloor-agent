@@ -22,7 +22,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [0.7 GitHub repo and first commit](#07-github-repo-and-first-commit)
    - [3b. M1: The factory database](#3b-m1-the-factory-database-postgresql-in-docker-compose)
    - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
-   - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server-in-progress)
+   - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -486,6 +486,11 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Claude Desktop**: a real AI using the tools, but raw messages are less visible.
 - **Own Python client**: possible, more code for the same check.
 
+**Validating tool input**
+- ✅ **Type hints + Python checks + DB constraints** (three layers): simple and safe for 4 tools.
+- **Pydantic models**: inputs defined as classes with validation rules; I will use them in FastAPI (M4).
+- **Database constraints only**: safe, but technical errors are hard for an AI to understand and fix.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -494,7 +499,7 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Plain function calling**: tools written inside one app; simpler, but only that app can use them.
 - **OpenAPI / REST plugins**: the AI calls normal web APIs; flexible, but no common standard for AI tools.
 
-## 3d. M2: My own MCP server (in progress)
+## 3d. M2: My own MCP server
 
 **Goal of M2:** an MCP server with 4 tools on the factory database (`get_machine_status`, `list_open_tickets`,
 `check_spare_part`, `create_ticket`), tested by hand in MCP Inspector. No LLM yet; the agent uses the same tools in M3.
@@ -571,6 +576,34 @@ database directly; it can only call the tools I expose. That is the safety bound
 - **Hidden lesson:** ticket 1 shows `created_at 2026-11-25T13:34…`. The seed said "3 hours ago", but `now()` was evaluated
   **once**, when the database was created on 25 Nov. Relative seed times freeze; `reset_db.ps1` makes them fresh again.
 
+### 2.6 Tool 4: `create_ticket`, the first tool that writes (2 Dec 2026)
+
+- Writing is riskier than reading (it changes factory data), so **defense in depth**, three layers:
+  1. **Schema:** `priority: Literal["low", "medium", "high"]` → MCP shows the AI the allowed values.
+  2. **Python checks:** clean (`strip`, `upper`/`lower`), validate priority and title length (5–200), check the machine exists,
+     return clear errors. Needed because the schema is only enforced for calls that go through MCP.
+  3. **Database constraints** from M1 as the last safety net.
+- **The AI never chooses who it is:** `created_by` is fixed to `CREATED_BY = "mcp_agent"`; in M5 it will come from the
+  logged-in user (JWT). Otherwise the model could impersonate `technician_marco`.
+- `INSERT … RETURNING …` returns the new row including the ID Postgres chose (no second query).
+- **Transaction:** `with get_connection()` commits when the block succeeds and rolls back on an error (all or nothing).
+- The docstring doubles as a **safety instruction**: "use this only when the user clearly asks".
+- Test (plain Python):
+  - `c('cnv-04', 'Belt slipping at station 3', 'Medium')` → created **id 7**, priority `medium`, status `open`,
+    created_by `mcp_agent` ✅
+  - `'urgent'` → priority error ✅; title `'bad'` → length error ✅; `XYZ-99` → unknown machine error ✅
+  - `len(list_open_tickets())` → **4 open tickets** ✅
+- **Why id 7 and not 5?** After `reset_db.ps1` the 4 seed tickets had ids 1–4; the two intentionally failing test inserts
+  used up 5 and 6 (identity values are never given back). Predicted before the run, confirmed.
+- Note: the test ticket now exists in my dev database; running the test again adds another one. `reset_db.ps1` resets it.
+
+- **Final Inspector check (2 Dec 2026):** `Tools (4)`: `check_spare_part`, `create_ticket`, `get_machine_status`,
+  `list_open_tickets`. `list_open_tickets` with no machine → result in **56 ms**, first ticket id 1 (the high-priority WLD-01
+  fault), then id 2. `initialize` (server start through uv) took 1,375 ms. (The `create_ticket` priority field was not
+  checked on screen.)
+
+**M2 done ✅ (2 Dec 2026):** my own MCP server with 4 tools (3 read, 1 write), tested in plain Python and through MCP Inspector.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -586,7 +619,8 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 - RAM used by the loaded model (`ollama ps`): **3.1 GB**, `100% CPU`, context 4096.
 - Observation: the answer without thinking contained an inaccurate phrase ("self-monitoring tasks"); with thinking it was clearer.
 
-- MCP tool call through Inspector (`get_machine_status`, CNC-03, 2 Dec 2026): **34 ms** (one run, shown by Inspector).
+- MCP tool calls through Inspector (2 Dec 2026, one run each, times shown by Inspector): `get_machine_status` CNC-03 **34 ms**;
+  `list_open_tickets` (all) **56 ms**; server start (`initialize`) **1,375 ms**.
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -665,6 +699,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Constraint:** a rule the database enforces (primary key, foreign key, check, not null).
 - **Client / daemon:** the command I type vs. the background service that does the work.
 - **Context window:** how many tokens a model can see at once.
+- **Defense in depth:** several independent safety layers, so one failure is not enough.
 - **Distro:** a complete Linux package (kernel + tools), e.g. Ubuntu.
 - **Docker Compose:** one YAML file that describes and starts containers together.
 - **Environment variable:** a named value the shell knows, e.g. `$env:USERPROFILE`.
@@ -697,6 +732,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **SQL injection:** an attack where input text is executed as SQL.
 - **stdio:** standard input/output, the text pipes a program reads from and writes to.
 - **Swap:** disk space used as slow overflow memory.
+- **Transaction:** a group of database changes saved all together (commit) or not at all (rollback).
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
 - **Volume (named):** storage managed by Docker that survives container restarts.
@@ -730,6 +766,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   silently disappear: no error, just a wrong "nothing found". Foreign keys or a lookup table prevent that.
 - **How do you stop an LLM from damaging the database?** The model can only call the tools I expose, and every tool uses
   parameterized queries (`%s`), so even manipulated input cannot become SQL (no SQL injection).
+- **How do you secure a tool that writes data?** Defense in depth: schema with allowed values, Python validation with
+  clear errors, database constraints as a last net, and the user identity comes from the login, never from the model.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -741,8 +779,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
-| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1–2.5 done (2 Dec 2026) |
-| M3 | First LangGraph agent using the MCP tools | |
+| **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
+| M3 | First LangGraph agent using the MCP tools | Next |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
