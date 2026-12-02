@@ -23,6 +23,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3b. M1: The factory database](#3b-m1-the-factory-database-postgresql-in-docker-compose)
    - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
    - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
+   - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -491,6 +492,11 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Pydantic models**: inputs defined as classes with validation rules; I will use them in FastAPI (M4).
 - **Database constraints only**: safe, but technical errors are hard for an AI to understand and fix.
 
+**Talking to Ollama from Python**
+- ✅ **`ollama` client** (Lesson 3.1): thinnest layer, close to the raw API; best for learning.
+- ✅ **`langchain-ollama`** (from 3.4): the same model wrapped for LangChain/LangGraph.
+- **OpenAI-compatible endpoint**: Ollama also speaks the OpenAI API, so OpenAI code can switch to a local model.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -603,6 +609,38 @@ database directly; it can only call the tools I expose. That is the safety bound
   checked on screen.)
 
 **M2 done ✅ (2 Dec 2026):** my own MCP server with 4 tools (3 read, 1 write), tested in plain Python and through MCP Inspector.
+
+## 3e. M3: The agent (LangGraph + qwen using my MCP tools) (in progress)
+
+**Goal of M3:** ask a question in the terminal → qwen decides which MCP tools to call → my server answers → qwen replies.
+
+**Versions checked (2 Dec 2026):** `langgraph` 1.2.25, `langchain-ollama` 1.2.0, `langchain-core` 1.8.5,
+`langchain-mcp-adapters` 0.3.2.
+
+**First real-world finding: a version conflict.** `langchain-mcp-adapters` 0.3.2 (latest) requires `mcp<2.0.0`, but my
+server uses `mcp` 2.3.0 (`MCPServer`). Options: (A) write my own small adapter with the official mcp 2.x client,
+(B) downgrade to mcp 1.x and rename `MCPServer` → `FastMCP`, (C) wait for the library to support v2.
+Chosen: **(A)**: no downgrade, and I learn what the adapter does inside (list tools → give schemas to the model →
+call the tool the model picks). Lesson: always check a library's dependency ranges before adding it.
+
+### 3.1 Tool calling by hand (2 Dec 2026)
+
+- `uv add langgraph langchain-ollama` → `langgraph` 1.2.25, `langchain-ollama` 1.2.0, `langchain-core` 1.8.5,
+  and the `ollama` Python client 0.6.4 (installed as a dependency).
+- **Key idea:** the model never runs a tool. It only returns a **tool call** (name + arguments); my code decides to run it
+  and sends the result back. An agent = this loop.
+- `scripts/try_tool_call.py`: one tool described in JSON Schema, sent with `ollama.chat(..., tools=[tool], think=False)`.
+- **Result (qwen3.5:4b, CPU, one run each):**
+
+| Question | Time | tool_calls | content |
+|---|---|---|---|
+| "Is the machine CNC-03 running?" | 26.5 s (incl. model load) | `get_machine_status`, `{'machine_id': 'CNC-03'}` | `''` |
+| "What is 2 + 2?" | 12.3 s | `None` | `'2 + 2 = 4.'` |
+
+  The model chose correctly in both cases: tool when needed, no tool when not. ✅
+- **Open question:** 12.3 s for a 6-word answer is slow. My guess: on CPU much of the time goes into **reading the prompt**
+  (the tool schema adds tokens), not writing the answer. Not measured yet; to check in 3.5 with Ollama's
+  `prompt_eval_duration` vs `eval_duration`.
 
 ## 4. Measurements
 
@@ -733,6 +771,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **stdio:** standard input/output, the text pipes a program reads from and writes to.
 - **Swap:** disk space used as slow overflow memory.
 - **Transaction:** a group of database changes saved all together (commit) or not at all (rollback).
+- **Tool call:** the model's request to run a tool (name + arguments); the model never runs it itself.
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
 - **Volume (named):** storage managed by Docker that survives container restarts.
@@ -780,7 +819,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
-| M3 | First LangGraph agent using the MCP tools | Next |
+| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1 done (2 Dec 2026) |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
