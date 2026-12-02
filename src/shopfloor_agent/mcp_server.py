@@ -30,6 +30,59 @@ def get_machine_status(machine_id: str) -> dict:
     row["last_maintenance"] = row["last_maintenance"].isoformat() if row["last_maintenance"] else None
     return row
 
+@mcp.tool()
+def list_open_tickets(machine_id: str | None = None) -> list[dict]:
+    """List maintenance tickets that are not closed, most urgent first.
+
+    Use this when the user asks about open problems, pending repairs or what to work on next.
+    Leave machine_id empty to get open tickets for all machines.
+
+    Args:
+        machine_id: Optional machine ID, for example "WLD-01", to show only that machine's tickets.
+    """
+    sql = """
+        SELECT t.id, t.machine_id, m.name AS machine_name, m.line,
+               t.title, t.priority, t.status, t.created_by, t.created_at
+        FROM tickets t
+        JOIN machines m ON m.id = t.machine_id
+        WHERE t.status <> 'closed'
+          AND (%(machine_id)s::text IS NULL OR t.machine_id = %(machine_id)s)
+        ORDER BY CASE t.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+                 t.created_at
+    """
+    cleaned = machine_id.strip().upper() if machine_id else None
+    with get_connection() as conn:
+        rows = conn.execute(sql, {"machine_id": cleaned}).fetchall()
+
+    for row in rows:
+        row["created_at"] = row["created_at"].isoformat()
+    return rows
+
+
+@mcp.tool()
+def check_spare_part(machine_id: str) -> dict:
+    """Check which spare parts fit a machine and whether they are in stock.
+
+    Use this before suggesting a repair, to see if the needed parts are available and where they are stored.
+
+    Args:
+        machine_id: The machine ID, for example "CNC-03".
+    """
+    cleaned = machine_id.strip().upper()
+    with get_connection() as conn:
+        machine = conn.execute(
+            "SELECT id, name, machine_type FROM machines WHERE id = %s", (cleaned,)
+        ).fetchone()
+        if machine is None:
+            return {"error": f"No machine with ID '{machine_id}'. Example IDs: CNC-03, WLD-01."}
+
+        parts = conn.execute(
+            "SELECT id, name, quantity, location, quantity > 0 AS in_stock "
+            "FROM spare_parts WHERE machine_type = %s ORDER BY id",
+            (machine["machine_type"],),
+        ).fetchall()
+
+    return {"machine": machine, "parts": parts}
 
 def main() -> None:
     """Start the MCP server (it talks over stdin/stdout)."""

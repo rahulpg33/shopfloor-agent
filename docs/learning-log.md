@@ -557,6 +557,20 @@ database directly; it can only call the tools I expose. That is the safety bound
   (`XYZ-99`) with status OK (its result text was not checked on screen; the error comes back as normal data, not a crash). The full path **MCP → my server → PostgreSQL** works. ✅
 - New UI vs. older tutorials: v2 shows a server card with a connect toggle, "Execute Tool", run History and "Load test".
 
+### 2.5 Tools 2 and 3: `list_open_tickets` and `check_spare_part` (2 Dec 2026)
+
+- `list_open_tickets(machine_id: str | None = None)`: open tickets joined with machine name and line.
+  - **Urgent first:** `ORDER BY CASE t.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, t.created_at`
+    (fixes the JOIN 1 problem: text sorts alphabetically, so I map words to numbers).
+  - **Optional filter:** `(%(machine_id)s::text IS NULL OR t.machine_id = %(machine_id)s)` with a **named placeholder**
+    and a dict of values; `::text` tells Postgres the type of an empty (NULL) value.
+- `check_spare_part(machine_id)`: first checks the machine exists, then lists parts with the same `machine_type`;
+  `quantity > 0 AS in_stock` gives true/false (easier for an AI than text). Two queries, one connection.
+- Plain-Python test: order was **high WLD-01 → medium CNC-03 → low CMP-01** ✅; filter `'wld-01'` → only ticket 1 ✅;
+  `check_spare_part('CNC-03')` → P-1042 `in_stock: True`, P-1043 `in_stock: False` ✅.
+- **Hidden lesson:** ticket 1 shows `created_at 2026-11-25T13:34…`. The seed said "3 hours ago", but `now()` was evaluated
+  **once**, when the database was created on 25 Nov. Relative seed times freeze; `reset_db.ps1` makes them fresh again.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -675,6 +689,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Primary key:** the unique ID of a row.
 - **psql:** the command-line tool to talk to PostgreSQL.
 - **Parameterized query:** SQL with placeholders (`%s`); values are sent separately, preventing SQL injection.
+- **NULL:** "no value" in SQL (Python `None`).
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
@@ -726,7 +741,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
-| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1–2.4 done (2 Dec 2026) |
+| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1–2.5 done (2 Dec 2026) |
 | M3 | First LangGraph agent using the MCP tools | |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
