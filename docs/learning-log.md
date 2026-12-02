@@ -20,6 +20,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [0.5 Python with uv](#05-python-with-uv)
    - [0.6 Git](#06-git)
    - [0.7 GitHub repo and first commit](#07-github-repo-and-first-commit)
+   - [3b. M1: The factory database](#3b-m1-the-factory-database-postgresql-in-docker-compose)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -292,6 +293,126 @@ git config --global core.autocrlf true   # Windows/Linux line endings
 
 ---
 
+## 3b. M1: The factory database (PostgreSQL in Docker Compose)
+
+**Goal of M1:** give the agent a real database to ask questions about: machines, repair tickets and spare parts
+of a fictional factory, "Werk Nord". Status: Lessons 1.1–1.3 ✅, Lesson 1.4 in progress (JOIN 1 + JOIN 2 ✅ 2 Dec 2026; commit next).
+
+**In simple words:** PostgreSQL is a program that stores data in tables (like Excel sheets with strict rules).
+Docker Compose starts it for me from one file, `docker-compose.yml`, so I don't install Postgres on Windows.
+One command (`docker compose up -d`) gives everyone the same database.
+
+### 1.1 Docker Compose file
+
+- `docker-compose.yml` describes one service `db`:
+  - `image: postgres:18`: Postgres **18** (18.7), not 19. Version 19 was released late (19 Nov 2026)
+    and some features were reverted, so the stable 18 is the safer choice.
+  - `environment:` user, password and database name come from **`.env`** (`${POSTGRES_USER}` etc.),
+    so no secret is written in the compose file.
+  - `ports: "127.0.0.1:5432:5432"`: the database is reachable **only from my own PC**, not from the network.
+  - `volumes:` `db_data:/var/lib/postgresql` (**named volume**: the data survives restarts) and
+    `./db/init:/docker-entrypoint-initdb.d:ro` (**bind mount**: my SQL files, read-only).
+  - **Postgres 18 change:** the volume is mounted at `/var/lib/postgresql`, not `/var/lib/postgresql/data` like older versions.
+  - `healthcheck:` runs `pg_isready` every 5 s, so `docker compose ps` shows `healthy` when Postgres accepts connections.
+  - `restart: unless-stopped`: Docker restarts it if it crashes.
+- `.env.example` got the 3 database keys with the placeholder `change_me`. The real password is only in `.env` (gitignored).
+- Compose creates its own **network**, so later containers can reach the database by the name `db`.
+
+### 1.2 Checking that it runs
+
+- `docker compose up -d` (start in the background) → `docker compose ps` (status `healthy`)
+  → `docker compose logs db` (what Postgres printed).
+- `docker compose exec db psql -U shopfloor -d shopfloor` opens the SQL prompt **inside** the container.
+  `SELECT version();` showed PostgreSQL 18.7, `\dt` lists tables, `\q` quits.
+- `compose up` is **idempotent**: running it again changes nothing if everything already runs.
+
+### 1.3 Tables and factory data
+
+- **Init scripts:** every `.sql` file in `db/init/` runs automatically, in alphabetical order (that's why `01_`, `02_`),
+  but **only when the volume is empty** (the very first start). To re-run them: `docker compose down -v` (deletes the data!) → `up -d`.
+- `db/init/01_schema.sql`, three tables:
+  - `machines` (id like `CNC-01`, name, type, line, status, operating_hours, last_maintenance)
+  - `tickets` (id, machine_id, title, priority, status, created_by, created_at)
+  - `spare_parts` (id like `P-1042`, name, machine_type, quantity, location)
+- **Rules (constraints) I used:**
+
+| Rule | Example | What it prevents |
+|---|---|---|
+| `PRIMARY KEY` | `machines.id` | Two machines with the same ID |
+| `REFERENCES` (foreign key) | `tickets.machine_id → machines.id` | A ticket for a machine that doesn't exist |
+| `CHECK` | `priority IN ('low','medium','high')` | Invalid values like `banana` |
+| `NOT NULL` | `title` | Empty required fields |
+| `DEFAULT` | `status 'open'`, `created_at now()` | Having to fill the obvious value |
+| `GENERATED ALWAYS AS IDENTITY` | `tickets.id` | Me choosing ticket numbers by hand |
+| `TIMESTAMPTZ` | `created_at` | Time-zone confusion (stored as an exact moment, shown in UTC) |
+
+- `db/init/02_seed.sql`, the factory data: **6 machines** (e.g. CNC-03 in `warning`, WLD-01 `down`, CMP-01 in `maintenance`),
+  **4 tickets** (times relative to now, e.g. `now() - interval '3 hours'`) and **7 spare parts**
+  (P-1043 spindle drive belt has quantity 0, so the agent can find "out of stock").
+- `scripts/reset_db.ps1` does the whole check in one command:
+  `powershell -ExecutionPolicy Bypass -File scripts\reset_db.ps1`
+  (down -v → up → wait for "init process complete" → show logs, tables, machines → two rule tests). Development only, it deletes the data.
+- **Result (25 Nov 2026):** logs showed 3 × `CREATE TABLE`, `INSERT 0 6`, `INSERT 0 4`, `INSERT 0 7`; `\dt` showed the 3 tables.
+- **Rule tests (they should fail, and did):**
+  - Ticket for `CNC-99` → `violates foreign key constraint "tickets_machine_id_fkey"`
+  - Priority `banana` → `violates check constraint "tickets_priority_check"`
+- **Identity gap:** the failed row showed id **6**, not 5. Postgres hands out the ID **before** checking the rules and
+  never gives it back, so IDs can have gaps. Never assume IDs are consecutive.
+- Docker's "What's next: Gordon…" lines after an error are just an advert for Docker's AI assistant; ignore them.
+
+### 1.4 JOIN queries and commit (in progress)
+
+**Why JOINs matter for the agent:** a ticket only stores `machine_id` (`CNC-03`), but an operator wants to read
+"5-axis milling centre, Line 2". A **JOIN** connects two tables on a shared column. My future MCP tools
+(`list_open_tickets`, `check_spare_part`) will run exactly this kind of query.
+
+**Done on 2 Dec 2026:**
+- `docker compose up -d` → `Container shopfloor-db Running` (0.0 s). It was already running, so Compose did nothing
+  (idempotent), and the data from 25 Nov was still there thanks to the named volume.
+- `docker compose exec db psql -U shopfloor -d shopfloor` → prompt `shopfloor=#`.
+- **JOIN 1: open tickets with machine name and line**
+
+```sql
+SELECT t.id, t.title, t.priority, t.status, m.name AS machine, m.line
+FROM tickets t
+JOIN machines m ON m.id = t.machine_id
+WHERE t.status <> 'closed'
+ORDER BY t.created_at;
+```
+
+  Result: **3 rows** (ticket 2 CNC-03 *in_progress*, ticket 3 CMP-01 *in_progress*, ticket 1 WLD-01 *open*).
+  The closed IMM-02 ticket was filtered out, as expected.
+  - `tickets t` / `machines m` are **aliases** (short names). `<>` means "not equal". psql runs a multi-line query when it reaches `;`.
+  - **Hidden lesson:** the **high** priority robot fault came **last**, because I sorted by time. A maintenance agent should
+    show urgent work first. `ORDER BY priority` would not fix it: text sorts alphabetically (high, low, medium).
+    **Sorting text ≠ sorting by meaning.** To solve in M2 when building `list_open_tickets`.
+
+- **JOIN 2: which spare parts fit CNC-03, and are they in stock?**
+
+```sql
+SELECT m.id AS machine, m.status, p.id AS part, p.name, p.quantity, p.location,
+       CASE WHEN p.quantity = 0 THEN 'OUT OF STOCK' ELSE 'in stock' END AS stock
+FROM machines m
+JOIN spare_parts p ON p.machine_type = m.machine_type
+WHERE m.id = 'CNC-03';
+```
+
+  Result: **2 rows**: P-1042 Spindle bearing set (2, Store A, shelf 3, *in stock*) and
+  P-1043 Spindle drive belt (0, Store A, shelf 3, *OUT OF STOCK*).
+  - `AS machine` renames a column in the output. `CASE WHEN … THEN … ELSE … END` is SQL's **if/else**; the
+    `stock` column is calculated on the fly, not stored.
+  - This JOIN links on `machine_type` (a shared **category**), not on an ID like JOIN 1.
+  - **Hidden lesson (weak spot):** `machine_type` is plain text with **no foreign key**. If a part were saved as
+    `cnc-mill` instead of `cnc_mill`, Postgres would accept it and this query would silently return **fewer rows**,
+    with no error. The agent would then wrongly say "no parts available". A real fix would be a `machine_types` table
+    that both tables reference. Noted as a possible improvement; not changed now.
+  - psql tip: ↑ (arrow up) recalls the previous query. I pasted JOIN 1's output again by mistake once.
+
+**Next (continue here):**
+- Commit `docker-compose.yml`, `.env.example`, `db/`, `scripts/`, `docs/` (check `.env` is **not** staged) and push.
+
+---
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -329,6 +450,10 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | "not a git repository" | Ran git commands in the parent folder | `cd shopfloor-agent` | Check the prompt's folder |
 | `uv run main.py`: program not found | uv 0.13.9 creates a src-layout package, not `main.py` | `uv run shopfloor-agent` | Read what the tool actually created |
 | "LF will be replaced by CRLF" | `core.autocrlf true` | Nothing; it's informational | Warnings ≠ errors |
+| Compose: "POSTGRES_PASSWORD variable is not set", container restarting | `.env` didn't exist; the real password was pasted into `.env.example` | Created `.env`, put `change_me` back in `.env.example`, `down -v` → `up -d` | Compose reads `.env`, never `.env.example`; secrets only in `.env` |
+| No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
+| Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
+| Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
 
 ---
 
@@ -353,29 +478,53 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `git status` · `git add .` · `git commit -m "…"` · `git push` | Project folder | Daily Git workflow |
 | `git log --oneline` · `git remote -v` | Project folder | History · where origin points |
 | `dir -Force` · `type file` · `code .` | PowerShell | List incl. hidden · print a file · open folder in VS Code |
+| `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
+| `docker compose logs db` | Project folder | What Postgres printed |
+| `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
+| `docker compose exec db psql -U shopfloor -d shopfloor` | Project folder | SQL prompt inside the container |
+| `\dt` · `\d table` · `\q` | psql | List tables · show a table's columns and rules · quit |
+| `SELECT … FROM a JOIN b ON a.x = b.y WHERE … ORDER BY …;` | psql | Combine two tables, filter, sort (runs at the `;`) |
+| `powershell -ExecutionPolicy Bypass -File scripts\reset_db.ps1` | Project folder | Rebuild the dev database and run the checks |
 
 ---
 
 ## 7. Glossary
 
+- **Alias:** a short nickname for a table or column in a query (`tickets t`, `m.name AS machine`).
 - **Admin / elevated:** running with rights to change system settings (the blue "Yes" prompt).
+- **CASE WHEN:** SQL's if/else, e.g. turn quantity 0 into `'OUT OF STOCK'`.
+- **Bind mount:** a folder from my PC shown inside a container (my `db/init` SQL files).
+- **Constraint:** a rule the database enforces (primary key, foreign key, check, not null).
 - **Client / daemon:** the command I type vs. the background service that does the work.
 - **Context window:** how many tokens a model can see at once.
 - **Distro:** a complete Linux package (kernel + tools), e.g. Ubuntu.
+- **Docker Compose:** one YAML file that describes and starts containers together.
 - **Environment variable:** a named value the shell knows, e.g. `$env:USERPROFILE`.
 - **Exit code 0:** the program finished successfully; other numbers mean errors.
+- **Foreign key:** a column that must match an existing row in another table.
+- **JOIN:** combining rows of two tables where a column matches.
+- **CASE WHEN:** SQL's if/else, used to calculate a value in a query.
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
+- **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
+- **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
+- **Idempotent:** running it twice gives the same result as once.
+- **Init script:** SQL that runs automatically on a database's first start.
+- **JOIN:** combines rows of two tables that match on a shared column (`tickets.machine_id = machines.id`).
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
 - **PATH:** the list of folders where the system looks for programs.
 - **Pipe (`|`):** sends one command's output into the next command.
+- **Primary key:** the unique ID of a row.
+- **psql:** the command-line tool to talk to PostgreSQL.
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
+- **Seed data:** example data loaded into a fresh database.
 - **Swap:** disk space used as slow overflow memory.
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
+- **Volume (named):** storage managed by Docker that survives container restarts.
 - **Virtual machine:** a software computer with its own OS running inside a real one.
 
 ---
@@ -394,6 +543,16 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   so CI and other developers get exactly my setup.
 - **How do you keep secrets out of Git?** `.env` is in `.gitignore`; `.env.example` documents the settings.
   A committed secret stays in the history even after deletion, so prevention matters.
+- **Why let the database enforce rules?** The agent (an LLM) will write data. Foreign keys and CHECK constraints stop
+  wrong data even if the model makes a mistake, and the error names the broken rule (`tickets_priority_check`).
+- **Why can IDs have gaps?** Identity values are taken before the rules are checked and never returned, so a failed insert
+  uses a number. In my test the next ticket got id 6 instead of 5.
+- **How does the agent get readable answers from IDs?** With JOINs: a ticket stores only `CNC-03`, a JOIN adds the machine's
+  name and line. I also noticed that sorting by the text `priority` gives high, low, medium, so urgency needs a real ordering.
+- **Why bind the port to 127.0.0.1?** Only my own PC can reach the database; the default `5432:5432` opens it to the network.
+- **Why Postgres 18 and not 19?** 19 was brand new and released late with reverted features; I chose the stable version.
+- **What can go wrong with a JOIN?** If the join column has no foreign key (my `machine_type` text), a typo makes rows
+  silently disappear: no error, just a wrong "nothing found". Foreign keys or a lookup table prevent that.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -404,7 +563,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | Milestone | Content | Status |
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
-| M1 | PostgreSQL in Docker Compose + fictional factory data | Next |
+| **M1** | PostgreSQL in Docker Compose + fictional factory data | 🟡 In progress: 1.1–1.3 done (25 Nov 2026); 1.4 JOIN 1 + 2 done (2 Dec 2026), commit next |
 | M2 | My MCP server with 4 tools, tested with MCP Inspector | |
 | M3 | First LangGraph agent using the MCP tools | |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
