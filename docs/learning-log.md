@@ -642,6 +642,45 @@ call the tool the model picks). Lesson: always check a library's dependency rang
   (the tool schema adds tokens), not writing the answer. Not measured yet; to check in 3.5 with Ollama's
   `prompt_eval_duration` vs `eval_duration`.
 
+### 3.2 Python as an MCP client (2 Dec 2026)
+
+- `scripts/try_mcp_client.py`: `async with Client(StdioServerParameters(command=sys.executable, args=["-m", "shopfloor_agent.mcp_server"]))`
+  starts my server and does the MCP handshake; then `list_tools()` and `call_tool()`.
+  - `async`/`await`: wait for another program without freezing; `asyncio.run(main())` starts it. The MCP client is async-only.
+  - `Client` is the high-level class new in MCP v2; `ClientSession` + `stdio_client` is the low-level way (older tutorials).
+  - `sys.executable` = the project's Python from `.venv` (skips the `uv run` start-up).
+- Result: **4 tools** listed with descriptions and JSON Schemas **generated from my type hints**:
+  - `list_open_tickets`: `machine_id` is `anyOf [string, null]` with default `None` and **not required** (from `str | None = None`).
+  - `create_ticket`: `priority` has `enum: ['low', 'medium', 'high']` (from `Literal`). ✅
+  - `call_tool("get_machine_status", {"machine_id": "CNC-03"})` → `is_error: False`, CNC-03 data as JSON text. ✅
+- **Two findings:**
+  1. The `Args:` explanations from my docstrings are **not** in the input schemas; properties only have a `title`
+     ("Machine Id"). The model sees them only inside the long description text. Possible fix: `Annotated[str, Field(description=...)]`.
+  2. `structured: None`: with a plain `dict` return type the SDK sent only text (JSON), no structured content.
+     Fine for the model, which reads text anyway.
+
+### 3.3 My own adapter + one agent loop by hand (2 Dec 2026)
+
+- `src/shopfloor_agent/mcp_client.py` (the bridge, because `langchain-mcp-adapters` needs mcp<2.0):
+  - `mcp_tool_to_llm_tool()` / `load_tools()`: MCP tool → `{"type": "function", "function": {name, description, parameters}}`.
+  - `run_tool()`: runs the model's tool call on the MCP server and returns **text**; every failure becomes
+    `"Tool error: …"` (`except Exception` on purpose: an error message lets the model recover, a crash ends the conversation).
+- `scripts/try_agent_by_hand.py`: question → model (with all 4 tools) → run tool via MCP → append `{"role": "tool", ...}`
+  → model again → final answer. `messages` is the agent's only memory; the model re-reads it every call.
+- **Run 1, question "Do we have spare parts in stock to repair CNC-03?"** (qwen3.5:4b, CPU, think off):
+
+| Step | Time | What happened |
+|---|---|---|
+| 1. Model picks tool | 37.9 s | `check_spare_part`, `{'machine_id': 'CNC-03'}`: correct tool out of 4 ✅ |
+| 2. MCP tool | (not timed) | Both parts returned: P-1042 quantity **2** in stock, P-1043 quantity 0 |
+| 3. Final answer | 14.2 s | Stock status correct, but said "**One** Spindle bearing set": **wrong, the data says 2** ❌ |
+
+- **Finding: the model misreported a number that was right there in the tool result** (a small hallucination).
+  This is why M7 needs evals that check answers against the data, not just "did it call the right tool".
+  Ideas to test later: a system prompt ("copy numbers exactly from tool results"), a bigger model, or thinking on.
+- Step 1 (37.9 s) was slower than in 3.1 (26.5 s with one tool): likely the 4 tool schemas make a longer prompt
+  (plus model load). Still to be measured in 3.5.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -686,6 +725,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| `ModuleNotFoundError: No module named 'shopfloor_agent.mcp_client'` | `mcp_client.py` was saved in `scripts/` instead of `src/shopfloor_agent/` | Moved the file into the package folder | `import shopfloor_agent.x` only finds files inside `src/shopfloor_agent/`; read the error's module path |
 | `node --version` wrote nothing to `last-output.txt` | Command not found → PowerShell stops the line before `Tee-Object` runs (and it ran in another folder) | Installed Node.js 26 LTS with `winget install OpenJS.NodeJS.LTS` | No new output is also a clue |
 | `npx` not recognized after installing Node.js | VS Code was already open and kept the old PATH; new terminals inside VS Code copy it | Close VS Code completely and reopen (or restart the PC) | New programs need a fresh PATH: restart the app, not only the terminal |
 
@@ -731,6 +771,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 ## 7. Glossary
 
 - **Alias:** a short nickname for a table or column in a query (`tickets t`, `m.name AS machine`).
+- **async / await:** Python's way to wait for slow things (network, other programs) without freezing.
 - **Admin / elevated:** running with rights to change system settings (the blue "Yes" prompt).
 - **CASE WHEN:** SQL's if/else, e.g. turn quantity 0 into `'OUT OF STOCK'`.
 - **Bind mount:** a folder from my PC shown inside a container (my `db/init` SQL files).
@@ -748,6 +789,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
+- **Hallucination:** the model states something that is not supported by its input (here: a wrong quantity).
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
 - **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
 - **Idempotent:** running it twice gives the same result as once.
@@ -807,6 +849,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   parameterized queries (`%s`), so even manipulated input cannot become SQL (no SQL injection).
 - **How do you secure a tool that writes data?** Defense in depth: schema with allowed values, Python validation with
   clear errors, database constraints as a last net, and the user identity comes from the login, never from the model.
+- **Can you trust the agent's answer?** Not blindly. In my first run it picked the right tool and got the right data,
+  but wrote "one" bearing set when the data said 2. That's why I evaluate final answers against the database in M7.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -819,7 +863,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
-| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1 done (2 Dec 2026) |
+| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1–3.3 done (2 Dec 2026) |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
