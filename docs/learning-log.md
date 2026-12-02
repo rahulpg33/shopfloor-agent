@@ -21,6 +21,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [0.6 Git](#06-git)
    - [0.7 GitHub repo and first commit](#07-github-repo-and-first-commit)
    - [3b. M1: The factory database](#3b-m1-the-factory-database-postgresql-in-docker-compose)
+   - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -420,6 +421,51 @@ WHERE m.id = 'CNC-03';
 **M1 done ✅ (2 Dec 2026).**
 
 ---
+
+## 3c. Tool choices: why this tool and not another?
+
+One sentence per alternative. ✅ = what I use in shopfloor-agent.
+
+**Databases**
+- ✅ **PostgreSQL**: all-round relational database with strict rules; best for business data like machines, tickets and stock.
+- **MySQL / MariaDB**: also relational and popular for websites, but weaker for advanced features (JSON, extensions).
+- **SQLite**: a database in one file, no server; great for small apps and tests, not for many users at once.
+- **MongoDB**: stores flexible JSON documents without a fixed schema; good when data shape changes a lot, weaker at rules and JOINs.
+- **ChromaDB**: a vector database for "find similar text" (RAG); it cannot do tickets, JOINs or stock rules.
+- **Qdrant / Weaviate / Milvus**: bigger, faster vector databases for millions of embeddings in production RAG.
+- **pgvector**: an extension that adds vector search to PostgreSQL, so one database can do both (my choice if I add RAG later).
+- **Redis**: super-fast in-memory key-value store; used for caching and queues, not as the main database.
+
+**Running things**
+- ✅ **Docker**: packages a program with everything it needs, so it runs the same on every PC.
+- **Podman**: Docker alternative without a background daemon; similar commands, less common in job ads.
+- ✅ **Docker Compose**: starts several containers from one file on one machine; perfect for local development.
+- **Kubernetes**: runs containers across many servers with auto-scaling and self-healing; overkill for one laptop.
+- ✅ **WSL2**: real Linux inside Windows, lightweight and needed by Docker Desktop.
+- **VirtualBox / VMware VM**: full separate computer with its own OS; heavier and slower to start.
+
+**Local LLMs**
+- ✅ **Ollama**: easiest way to download and run local models with one command and an API.
+- **LM Studio**: the same idea with a nice desktop app; good for trying models, less for automation.
+- **llama.cpp**: the engine underneath Ollama; maximum control, more manual work.
+- **vLLM**: high-speed serving for many users, but needs a strong NVIDIA GPU (I don't have one).
+- **Cloud APIs (OpenAI, Claude, Azure OpenAI)**: smarter and faster, but cost money and data leaves the company.
+
+**Python tooling**
+- ✅ **uv**: very fast all-in-one tool (Python versions, environments, packages, lock file).
+- **pip + venv**: the built-in classic; works everywhere, but slower and with no lock file by default.
+- **Poetry**: popular before uv, with a lock file, but slower and with fewer features.
+- **Conda**: strong for data science and non-Python libraries (CUDA), but heavy.
+
+**Talking to the database from Python**
+- ✅ **psycopg 3**: the standard PostgreSQL driver; I write the SQL myself and learn it properly.
+- **asyncpg**: faster async driver, but PostgreSQL-only with its own style.
+- **SQLAlchemy / SQLModel (ORM)**: write Python classes instead of SQL; great for big apps, hides what happens.
+
+**Connecting an AI to tools**
+- ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
+- **Plain function calling**: tools written inside one app; simpler, but only that app can use them.
+- **OpenAPI / REST plugins**: the AI calls normal web APIs; flexible, but no common standard for AI tools.
 
 ## 4. Measurements
 
