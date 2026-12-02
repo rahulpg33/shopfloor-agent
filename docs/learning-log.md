@@ -22,6 +22,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [0.7 GitHub repo and first commit](#07-github-repo-and-first-commit)
    - [3b. M1: The factory database](#3b-m1-the-factory-database-postgresql-in-docker-compose)
    - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
+   - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -420,6 +421,9 @@ WHERE m.id = 'CNC-03';
 
 **M1 done ✅ (2 Dec 2026).**
 
+**Housekeeping (2 Dec 2026):** deleted the unused model `llama3:latest` with `ollama rm llama3:latest` → `deleted 'llama3:latest'`;
+`ollama list` now shows only `qwen3.5:4b` (3.3 GB). Freed 4.7 GB on C:. (Re-download anytime with `ollama pull`.)
+
 ---
 
 ## 3c. Tool choices: why this tool and not another?
@@ -462,10 +466,37 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **asyncpg**: faster async driver, but PostgreSQL-only with its own style.
 - **SQLAlchemy / SQLModel (ORM)**: write Python classes instead of SQL; great for big apps, hides what happens.
 
+**Reading settings / secrets**
+- ✅ **python-dotenv**: reads `.env` into environment variables; simple.
+- **os.environ only**: built in, but cannot read `.env` files by itself.
+- **pydantic-settings**: also validates types of settings; good for bigger apps.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
+- **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
 - **Plain function calling**: tools written inside one app; simpler, but only that app can use them.
 - **OpenAPI / REST plugins**: the AI calls normal web APIs; flexible, but no common standard for AI tools.
+
+## 3d. M2: My own MCP server (in progress)
+
+**Goal of M2:** an MCP server with 4 tools on the factory database (`get_machine_status`, `list_open_tickets`,
+`check_spare_part`, `create_ticket`), tested by hand in MCP Inspector. No LLM yet; the agent uses the same tools in M3.
+
+**In simple words:** MCP (Model Context Protocol) is a standard plug for AI tools, like USB-C. Each tool has a
+**name**, a **description** (the AI reads it to decide when to use the tool) and **inputs**. The AI never touches the
+database directly; it can only call the tools I expose. That is the safety boundary.
+
+### 2.1 Installing the packages (2 Dec 2026)
+
+- Checked versions first: `mcp` **2.3.0** (official SDK v2; the server class is `MCPServer`, older tutorials use `FastMCP`),
+  `psycopg` **3.3.9**.
+- `uv add "mcp[cli]" "psycopg[binary]" python-dotenv` → `Installed 42 packages` in 0.67 s (prepared in 9.2 s).
+  - `mcp[cli]`: the extra `[cli]` adds the `mcp dev` command (starts MCP Inspector).
+  - `psycopg[binary]`: pre-built driver, nothing to compile on Windows (`psycopg-binary==3.3.9`).
+  - `python-dotenv` 1.2.4: reads `.env` into Python so no password is in the code.
+- 42 packages for 3 requests = **dependencies** (packages my packages need, e.g. pydantic, starlette, uvicorn, cryptography).
+  uv pins all of them in `uv.lock`.
+- `~ shopfloor-agent==0.1.0` + "Uninstalled 1 package": uv rebuilt **my own project** in the venv; normal.
 
 ## 4. Measurements
 
@@ -562,6 +593,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **CASE WHEN:** SQL's if/else, used to calculate a value in a query.
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
+- **Dependency:** a package that another package needs to work (installed automatically).
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
 - **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
 - **Idempotent:** running it twice gives the same result as once.
@@ -569,6 +601,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **JOIN:** combines rows of two tables that match on a shared column (`tickets.machine_id = machines.id`).
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
+- **MCP (Model Context Protocol):** open standard for connecting AI models to tools and data.
 - **PATH:** the list of folders where the system looks for programs.
 - **Pipe (`|`):** sends one command's output into the next command.
 - **Primary key:** the unique ID of a row.
@@ -620,7 +653,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
-| M2 | My MCP server with 4 tools, tested with MCP Inspector | Next |
+| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1 done (2 Dec 2026) |
 | M3 | First LangGraph agent using the MCP tools | |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |

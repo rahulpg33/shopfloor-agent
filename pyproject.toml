@@ -7,7 +7,11 @@ authors = [
     { name = "Rahul Girijan", email = "rahulpg10@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "mcp[cli]>=2.3.0",
+    "psycopg[binary]>=3.3.9",
+    "python-dotenv>=1.2.4",
+]
 
 [project.scripts]
 shopfloor-agent = "shopfloor_agent:main"
