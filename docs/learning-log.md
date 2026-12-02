@@ -296,7 +296,7 @@ git config --global core.autocrlf true   # Windows/Linux line endings
 ## 3b. M1: The factory database (PostgreSQL in Docker Compose)
 
 **Goal of M1:** give the agent a real database to ask questions about: machines, repair tickets and spare parts
-of a fictional factory, "Werk Nord". Status: Lessons 1.1–1.3 ✅, Lesson 1.4 in progress (JOIN 1 + JOIN 2 ✅ 2 Dec 2026; commit next).
+of a fictional factory, "Werk Nord". Status: Lessons 1.1–1.4 ✅. **M1 done (2 Dec 2026)**, commit `2a717fb`.
 
 **In simple words:** PostgreSQL is a program that stores data in tables (like Excel sheets with strict rules).
 Docker Compose starts it for me from one file, `docker-compose.yml`, so I don't install Postgres on Windows.
@@ -360,7 +360,7 @@ One command (`docker compose up -d`) gives everyone the same database.
   never gives it back, so IDs can have gaps. Never assume IDs are consecutive.
 - Docker's "What's next: Gordon…" lines after an error are just an advert for Docker's AI assistant; ignore them.
 
-### 1.4 JOIN queries and commit (in progress)
+### 1.4 JOIN queries and commit
 
 **Why JOINs matter for the agent:** a ticket only stores `machine_id` (`CNC-03`), but an operator wants to read
 "5-axis milling centre, Line 2". A **JOIN** connects two tables on a shared column. My future MCP tools
@@ -408,8 +408,16 @@ WHERE m.id = 'CNC-03';
     that both tables reference. Noted as a possible improvement; not changed now.
   - psql tip: ↑ (arrow up) recalls the previous query. I pasted JOIN 1's output again by mistake once.
 
-**Next (continue here):**
-- Commit `docker-compose.yml`, `.env.example`, `db/`, `scripts/`, `docs/` (check `.env` is **not** staged) and push.
+- **Commit and push (2 Dec 2026):**
+  - `git status` → `.env` was not listed; `git check-ignore -v .env` confirmed `.gitignore` line 153 ignores it.
+  - `git add docker-compose.yml .env.example db scripts docs` → named files one by one instead of `git add .`
+    (safety habit: I know exactly what gets saved).
+  - `git commit -m "Add PostgreSQL 18 with schema and seed data via Docker Compose"` → **`2a717fb`**,
+    6 files changed, 284 insertions(+), 2 deletions(-). (A changed line counts as 1 deletion + 1 insertion.)
+  - `git push` → `deed4b3..2a717fb  main -> main`. M1 is on GitHub.
+  - Staging area = the "box" of changes that goes into the next commit. A commit exists only locally until `push`.
+
+**M1 done ✅ (2 Dec 2026).**
 
 ---
 
@@ -477,6 +485,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `uv init` · `uv add <pkg>` · `uv run <cmd>` | Project folder | Create project · add package · run in the project's env |
 | `git status` · `git add .` · `git commit -m "…"` · `git push` | Project folder | Daily Git workflow |
 | `git log --oneline` · `git remote -v` | Project folder | History · where origin points |
+| `git add <files>` (named, not `.`) | Project folder | Stage only what I mean to commit |
+| `git check-ignore -v .env` | Project folder | Prove a file is ignored (and by which rule) |
 | `dir -Force` · `type file` · `code .` | PowerShell | List incl. hidden · print a file · open folder in VS Code |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
@@ -563,8 +573,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | Milestone | Content | Status |
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
-| **M1** | PostgreSQL in Docker Compose + fictional factory data | 🟡 In progress: 1.1–1.3 done (25 Nov 2026); 1.4 JOIN 1 + 2 done (2 Dec 2026), commit next |
-| M2 | My MCP server with 4 tools, tested with MCP Inspector | |
+| **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
+| M2 | My MCP server with 4 tools, tested with MCP Inspector | Next |
 | M3 | First LangGraph agent using the MCP tools | |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
