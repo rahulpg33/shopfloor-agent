@@ -476,6 +476,16 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **os.environ only**: built in, but cannot read `.env` files by itself.
 - **pydantic-settings**: also validates types of settings; good for bigger apps.
 
+**MCP transports**
+- ✅ **stdio**: server runs as a child process, talks over stdin/stdout; simplest and safest for local use.
+- **Streamable HTTP**: server is a web service on a port; for remote servers or many clients.
+- **SSE**: older HTTP transport, replaced by Streamable HTTP.
+
+**Testing MCP servers**
+- ✅ **MCP Inspector**: official browser tool; shows tools, inputs and raw protocol messages.
+- **Claude Desktop**: a real AI using the tools, but raw messages are less visible.
+- **Own Python client**: possible, more code for the same check.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -533,6 +543,20 @@ database directly; it can only call the tools I expose. That is the safety bound
 - Test as plain Python: `g('cnc-03')` → full CNC-03 row (`warning`, 11840 h, `'2026-06-14'`; lowercase input worked);
   `g('XYZ-99')` → the friendly error. ✅
 
+### 2.4 Testing through MCP: MCP Inspector (2 Dec 2026)
+
+- MCP Inspector (official test app, JavaScript) needs **Node.js**: installed Node.js **26 LTS 'Lithium'** with
+  `winget install OpenJS.NodeJS.LTS`. `npx` then had to be found: VS Code needed a **full restart** (stale PATH).
+- Started with `npx -y @modelcontextprotocol/inspector uv run python -m shopfloor_agent.mcp_server`
+  → Inspector **v2.17.0** at `http://127.0.0.1:6274` (the URL token protects it from other local programs).
+- **stdio transport:** the Inspector starts my server as a child process and talks through stdin/stdout: no port, no network.
+- Connected (toggle on the server card) → name **"shopfloor"** shown (from `MCPServer("shopfloor")`).
+  The Messages panel shows the raw protocol (e.g. `CLIENT → SERVER notifications/initialized`).
+- Tools tab: **Tools (1): `get_machine_status`** with my docstring as description.
+  Executed with `CNC-03` → CNC-03 row (cnc_mill, Line 2, warning, 11840 h) in **34 ms**; History showed a second run
+  (`XYZ-99`) with status OK (its result text was not checked on screen; the error comes back as normal data, not a crash). The full path **MCP → my server → PostgreSQL** works. ✅
+- New UI vs. older tutorials: v2 shows a server card with a connect toggle, "Execute Tool", run History and "Load test".
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -547,6 +571,8 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 
 - RAM used by the loaded model (`ollama ps`): **3.1 GB**, `100% CPU`, context 4096.
 - Observation: the answer without thinking contained an inaccurate phrase ("self-monitoring tasks"); with thinking it was clearer.
+
+- MCP tool call through Inspector (`get_machine_status`, CNC-03, 2 Dec 2026): **34 ms** (one run, shown by Inspector).
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -574,6 +600,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| `node --version` wrote nothing to `last-output.txt` | Command not found → PowerShell stops the line before `Tee-Object` runs (and it ran in another folder) | Installed Node.js 26 LTS with `winget install OpenJS.NodeJS.LTS` | No new output is also a clue |
+| `npx` not recognized after installing Node.js | VS Code was already open and kept the old PATH; new terminals inside VS Code copy it | Close VS Code completely and reopen (or restart the PC) | New programs need a fresh PATH: restart the app, not only the terminal |
 
 ---
 
@@ -602,6 +630,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `dir -Force` · `type file` · `code .` | PowerShell | List incl. hidden · print a file · open folder in VS Code |
 | `uv run python -m package.module` | Project folder | Run one module of my package |
 | `cmd 2>&1 \| Tee-Object last-output.txt` | PowerShell | Show output **and** save it to a file |
+| `winget install OpenJS.NodeJS.LTS` | PowerShell | Install Node.js (needed for npx / MCP Inspector) |
+| `npx -y @modelcontextprotocol/inspector <server command>` | Project folder | Open MCP Inspector for my server (Ctrl+C stops it) |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -639,6 +669,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
 - **MCP (Model Context Protocol):** open standard for connecting AI models to tools and data.
+- **npx:** runs a JavaScript tool without installing it permanently (comes with Node.js).
 - **PATH:** the list of folders where the system looks for programs.
 - **Pipe (`|`):** sends one command's output into the next command.
 - **Primary key:** the unique ID of a row.
@@ -649,6 +680,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
 - **Seed data:** example data loaded into a fresh database.
 - **SQL injection:** an attack where input text is executed as SQL.
+- **stdio:** standard input/output, the text pipes a program reads from and writes to.
 - **Swap:** disk space used as slow overflow memory.
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
@@ -694,7 +726,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
-| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1–2.3 done (2 Dec 2026) |
+| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1–2.4 done (2 Dec 2026) |
 | M3 | First LangGraph agent using the MCP tools | |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
