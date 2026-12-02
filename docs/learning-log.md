@@ -466,6 +466,11 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **asyncpg**: faster async driver, but PostgreSQL-only with its own style.
 - **SQLAlchemy / SQLModel (ORM)**: write Python classes instead of SQL; great for big apps, hides what happens.
 
+**Rows from the database**
+- ✅ **dict rows** (`dict_row`): each row is a dictionary with column names; easy to read and to turn into JSON.
+- **tuple rows** (default): faster and smaller, but I must remember column positions.
+- **connection pool** (`psycopg_pool`): keeps connections open for many users; needed later with FastAPI.
+
 **Reading settings / secrets**
 - ✅ **python-dotenv**: reads `.env` into environment variables; simple.
 - **os.environ only**: built in, but cannot read `.env` files by itself.
@@ -474,6 +479,8 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
+- ✅ **MCPServer** (high-level class in the official SDK): a decorator turns a function into a tool.
+- **Low-level `Server`** (same SDK): full protocol control, much more code.
 - **Plain function calling**: tools written inside one app; simpler, but only that app can use them.
 - **OpenAPI / REST plugins**: the AI calls normal web APIs; flexible, but no common standard for AI tools.
 
@@ -497,6 +504,34 @@ database directly; it can only call the tools I expose. That is the safety bound
 - 42 packages for 3 requests = **dependencies** (packages my packages need, e.g. pydantic, starlette, uvicorn, cryptography).
   uv pins all of them in `uv.lock`.
 - `~ shopfloor-agent==0.1.0` + "Uninstalled 1 package": uv rebuilt **my own project** in the venv; normal.
+
+### 2.2 Python talks to the database: `db.py` (2 Dec 2026)
+
+- `src/shopfloor_agent/db.py` has one function, `get_connection()`, that opens a psycopg connection with settings from `.env`
+  (`load_dotenv()`), and a self-test under `if __name__ == "__main__":`.
+  - `os.getenv("POSTGRES_HOST", "127.0.0.1")` = value from `.env` or a default; `os.environ["POSTGRES_PASSWORD"]` has **no default
+    on purpose** (fail loudly if missing).
+  - Host `127.0.0.1`, not `localhost`: Windows may try IPv6 `::1` first, but Docker's port is bound to IPv4 127.0.0.1 only.
+  - `row_factory=dict_row` → rows are dictionaries (`{'id': 'CNC-03', ...}`) instead of tuples; clearer for the agent.
+  - `with get_connection() as conn:` closes the connection automatically, even on errors.
+- Ran `uv run python -m shopfloor_agent.db` → **6 machines** printed as dictionaries (CMP-01 maintenance … WLD-01 down).
+  Python ↔ PostgreSQL works.
+- Workflow change: outputs that only appear in the terminal are saved with `2>&1 | Tee-Object last-output.txt`
+  (file is gitignored) so they can be reviewed without copy-pasting.
+
+### 2.3 First MCP tool: `get_machine_status` (2 Dec 2026)
+
+- `src/shopfloor_agent/mcp_server.py`: `mcp = MCPServer("shopfloor")` and one function with the decorator `@mcp.tool()`.
+  The AI sees the **function name**, the **docstring** (its description: written for the AI, says *when* to use the tool)
+  and the **typed inputs** (`machine_id: str` → JSON schema, generated automatically).
+- **SQL injection protection:** `WHERE id = %s` with the value passed separately, never an f-string.
+  psycopg sends the value apart from the SQL, so input like `CNC-03'; DROP TABLE tickets; --` stays plain text.
+  Matters because tool inputs come from an LLM, which can be manipulated (prompt injection).
+- Input cleaned with `.strip().upper()` (LLMs make small formatting mistakes).
+- Unknown machine → returns `{"error": "No machine with ID ..."}` instead of crashing, so the AI can recover.
+- Date converted with `.isoformat()` so it can be sent as JSON.
+- Test as plain Python: `g('cnc-03')` → full CNC-03 row (`warning`, 11840 h, `'2026-06-14'`; lowercase input worked);
+  `g('XYZ-99')` → the friendly error. ✅
 
 ## 4. Measurements
 
@@ -565,6 +600,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `git add <files>` (named, not `.`) | Project folder | Stage only what I mean to commit |
 | `git check-ignore -v .env` | Project folder | Prove a file is ignored (and by which rule) |
 | `dir -Force` · `type file` · `code .` | PowerShell | List incl. hidden · print a file · open folder in VS Code |
+| `uv run python -m package.module` | Project folder | Run one module of my package |
+| `cmd 2>&1 \| Tee-Object last-output.txt` | PowerShell | Show output **and** save it to a file |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -606,10 +643,12 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Pipe (`|`):** sends one command's output into the next command.
 - **Primary key:** the unique ID of a row.
 - **psql:** the command-line tool to talk to PostgreSQL.
+- **Parameterized query:** SQL with placeholders (`%s`); values are sent separately, preventing SQL injection.
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
 - **Seed data:** example data loaded into a fresh database.
+- **SQL injection:** an attack where input text is executed as SQL.
 - **Swap:** disk space used as slow overflow memory.
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
@@ -642,6 +681,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Why Postgres 18 and not 19?** 19 was brand new and released late with reverted features; I chose the stable version.
 - **What can go wrong with a JOIN?** If the join column has no foreign key (my `machine_type` text), a typo makes rows
   silently disappear: no error, just a wrong "nothing found". Foreign keys or a lookup table prevent that.
+- **How do you stop an LLM from damaging the database?** The model can only call the tools I expose, and every tool uses
+  parameterized queries (`%s`), so even manipulated input cannot become SQL (no SQL injection).
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -653,7 +694,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 |---|---|---|
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
-| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1 done (2 Dec 2026) |
+| M2 | My MCP server with 4 tools, tested with MCP Inspector | 🟡 In progress: 2.1–2.3 done (2 Dec 2026) |
 | M3 | First LangGraph agent using the MCP tools | |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
