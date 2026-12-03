@@ -713,6 +713,39 @@ call the tool the model picks). Lesson: always check a library's dependency rang
 - **Observation:** it did not check `list_open_tickets`, so it missed the existing ticket "Spindle vibration above warning limit"
   and asked the user what causes the warning. Candidate for the system prompt in 3.6 and an eval case in M7.
 
+### 3.5 Five questions + where the time goes (3 Dec 2026)
+
+- `scripts/run_questions.py`: reuses `build_graph` from `agent.py`, runs 5 questions with `ainvoke`, and sums Ollama's
+  `response_metadata` per question: `prompt_eval_duration` (reading), `eval_duration` (writing), `load_duration` (nanoseconds).
+- **Results (qwen3.5:4b, CPU, think off, temperature 0, one run each), checked against the database:**
+
+| # | Question | Tools used | Verdict |
+|---|---|---|---|
+| 1 | What should the maintenance team work on first? | `list_open_tickets` | ✅ WLD-01 high first; all 4 open tickets with correct facts (put CNV-04 *open* before CNC-03 *in progress*, a sensible choice) |
+| 2 | Do we have an air filter for the compressor CMP-01? | `check_spare_part` | ✅ 3 × air filter element, Store C shelf 1 |
+| 3 | What is the status of machine CNC-99? | `get_machine_status` | ✅ said the machine does not exist, invented nothing |
+| 4 | Which machines are not running right now? | `get_machine_status` × 5 | ❌ **incomplete**: named CNC-03 and WLD-01 but **missed CMP-01 (maintenance)**; guessed machine IDs and did not say it could not see all machines; also called *warning* "not running" |
+| 5 | Open a high priority ticket for WLD-01: welding wire feeder jams. | `create_ticket` | ✅ reported ticket **8** created (dev DB now has ticket 8) |
+
+  **4 of 5 correct.** Q4 is a **design gap, not only a model mistake**: there is no tool that lists all machines, so the model
+  had to guess IDs and answered confidently anyway.
+
+- **Timing (seconds, all questions needed 2 model calls):**
+
+| # | Total | Reading prompt | Writing answer | Loading model |
+|---|---|---|---|---|
+| 1 | 83.4 | 35.5 (2,112 tokens) | 35.9 (268 tokens) | 10.5 |
+| 2 | 27.1 | 19.0 (1,716 tokens) | 7.9 (65 tokens) | 0.0 |
+| 3 | 24.2 | 14.6 (1,633 tokens) | 9.5 (73 tokens) | 0.0 |
+| 4 | 54.0 | 24.2 (2,091 tokens) | 29.6 (259 tokens) | 0.0 |
+| 5 | 25.9 | 16.5 (1,751 tokens) | 9.2 (88 tokens) | 0.0 |
+
+- **Answer to the open question from 3.1:** reading speed is about 90 tokens/s, writing about 8 tokens/s.
+  Even a short question costs ~1,600+ input tokens (question + 4 tool schemas, read in **both** model calls), so for
+  **short answers reading dominates** (Q2: 19.0 s reading vs 7.9 s writing); for **long answers writing is as big** (Q1, Q4).
+  Ways to speed up later: shorter tool descriptions, fewer tools per call, shorter answers, or a GPU.
+- Loading (10.5 s) only happened on the first question; after that the model stayed in RAM.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -730,6 +763,9 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 
 - MCP tool calls through Inspector (2 Dec 2026, one run each, times shown by Inspector): `get_machine_status` CNC-03 **34 ms**;
   `list_open_tickets` (all) **56 ms**; server start (`initialize`) **1,375 ms**.
+
+- Agent, 5 questions (3 Dec 2026, one run each): **4/5 correct**; 24–83 s per question; reading ~90 tokens/s, writing ~8 tokens/s;
+  ~1,600–2,100 input tokens per question because the 4 tool schemas are sent with every model call.
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -886,6 +922,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   clear errors, database constraints as a last net, and the user identity comes from the login, never from the model.
 - **Can you trust the agent's answer?** Not blindly. In my first run it picked the right tool and got the right data,
   but wrote "one" bearing set when the data said 2. That's why I evaluate final answers against the database in M7.
+- **Your agent gave a wrong answer: model problem or design problem?** "Which machines are not running?" failed because no tool
+  lists all machines, so the model guessed IDs. Fix the design first (add a tool), then judge the model.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -898,7 +936,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
-| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1–3.4 done (3 Dec 2026) |
+| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1–3.5 done (3 Dec 2026) |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
