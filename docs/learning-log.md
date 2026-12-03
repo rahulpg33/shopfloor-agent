@@ -530,6 +530,13 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **curl / Invoke-RestMethod**: one-liners, tricky quoting in PowerShell.
 - **Postman / Bruno**: desktop apps for API testing.
 
+**Testing**
+- ✅ **pytest**: plain `assert`, fixtures, parametrize; the Python standard.
+- **unittest**: built in, wordier (`self.assertEqual`), common in older code.
+- ✅ **Real database** (integration tests): realistic, needs Docker.
+- **Mocks/fakes**: fast and need nothing, but test less of the real system.
+- **Testcontainers**: a fresh database container per test run; clean, more setup.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -853,6 +860,18 @@ Postgres service container, README start. CI runs only fast tests; the real LLM 
 - Design note: each `/ask` request starts a new MCP server process. Fine for one user; later improvement: keep one MCP
   connection open for the whole app (FastAPI lifespan).
 
+### 4.3 pytest: first automatic tests (3 Dec 2026)
+
+- `uv add --dev pytest` → pytest 9.2.0 in the **dev dependency group** (needed for development, not for running the app).
+  `[tool.pytest.ini_options] testpaths = ["tests"]` in `pyproject.toml`.
+- `tests/test_tools.py`: **11 integration tests** against the real dev database (Docker must run):
+  status of CNC-03, input cleaning, unknown machine, 6 machines, filter `down` → WLD-01, open tickets sorted urgent-first and
+  never closed, spare-part stock flags, `create_ticket` success, and 3 invalid inputs via `@pytest.mark.parametrize`.
+  - **Only stable facts are tested:** the number of tickets changes (agent runs created #8, #9), so the test checks the *order*,
+    not a count. Tests that break when data grows are **flaky**.
+  - **Fixture `cleanup_tickets`:** code after `yield` runs after the test, even if it fails → test tickets are deleted.
+- `uv run pytest -v` → **11 passed in 2.31 s** ✅ (plugins loaded automatically: anyio, langsmith; both came with other packages).
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -938,6 +957,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `npx -y @modelcontextprotocol/inspector <server command>` | Project folder | Open MCP Inspector for my server (Ctrl+C stops it) |
 | `uv run python -m shopfloor_agent.agent "question"` | Project folder | Ask the agent (default question if empty) |
 | `uv run uvicorn shopfloor_agent.api:app --reload --port 8000` | Project folder | Start the web API (Swagger at /docs) |
+| `uv run pytest -v` | Project folder | Run all tests, one line per test |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -967,6 +987,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Foreign key:** a column that must match an existing row in another table.
 - **JOIN:** combining rows of two tables where a column matches.
 - **CASE WHEN:** SQL's if/else, used to calculate a value in a query.
+- **Fixture (pytest):** helper that prepares something for a test and cleans up afterwards.
+- **Flaky test:** a test that sometimes fails without a real bug (e.g. depends on changing data).
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
@@ -978,6 +1000,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Idempotent:** running it twice gives the same result as once.
 - **Init script:** SQL that runs automatically on a database's first start.
 - **JOIN:** combines rows of two tables that match on a shared column (`tickets.machine_id = machines.id`).
+- **Integration test:** checks several parts together (here: tools + real database).
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
 - **MCP (Model Context Protocol):** open standard for connecting AI models to tools and data.
@@ -1001,6 +1024,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Transaction:** a group of database changes saved all together (commit) or not at all (rollback).
 - **Tool call:** the model's request to run a tool (name + arguments); the model never runs it itself.
 - **Temperature:** randomness of the model's word choice; 0 = always the most likely word (repeatable).
+- **Unit test:** checks one small piece of code in isolation.
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
 - **Volume (named):** storage managed by Docker that survives container restarts.
@@ -1055,7 +1079,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
-| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | 🟡 In progress: 4.1–4.2 done (3 Dec 2026) |
+| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | 🟡 In progress: 4.1–4.3 done (3 Dec 2026) |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
