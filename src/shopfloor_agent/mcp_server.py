@@ -11,11 +11,6 @@ CREATED_BY = "mcp_agent"
 
 mcp = MCPServer("shopfloor")
 
-from mcp.server import MCPServer
-
-from shopfloor_agent.db import get_connection
-
-mcp = MCPServer("shopfloor")
 
 @mcp.tool()
 def list_machines(
@@ -62,6 +57,7 @@ def get_machine_status(machine_id: str) -> dict:
     row["last_maintenance"] = row["last_maintenance"].isoformat() if row["last_maintenance"] else None
     return row
 
+
 @mcp.tool()
 def list_open_tickets(machine_id: str | None = None) -> list[dict]:
     """List maintenance tickets that are not closed, most urgent first.
@@ -102,9 +98,7 @@ def check_spare_part(machine_id: str) -> dict:
     """
     cleaned = machine_id.strip().upper()
     with get_connection() as conn:
-        machine = conn.execute(
-            "SELECT id, name, machine_type FROM machines WHERE id = %s", (cleaned,)
-        ).fetchone()
+        machine = conn.execute("SELECT id, name, machine_type FROM machines WHERE id = %s", (cleaned,)).fetchone()
         if machine is None:
             return {"error": f"No machine with ID '{machine_id}'. Example IDs: CNC-03, WLD-01."}
 
@@ -115,6 +109,7 @@ def check_spare_part(machine_id: str) -> dict:
         ).fetchall()
 
     return {"machine": machine, "parts": parts}
+
 
 @mcp.tool()
 def create_ticket(machine_id: str, title: str, priority: Literal["low", "medium", "high"]) -> dict:
@@ -151,6 +146,7 @@ def create_ticket(machine_id: str, title: str, priority: Literal["low", "medium"
 
     ticket["created_at"] = ticket["created_at"].isoformat()
     return {"created": ticket}
+
 
 def main() -> None:
     """Start the MCP server (it talks over stdin/stdout)."""

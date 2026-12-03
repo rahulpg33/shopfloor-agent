@@ -55,5 +55,5 @@ async def ask(request: AskRequest) -> dict:
     """Ask the maintenance agent a question in plain language (takes about 20-80 s on CPU)."""
     try:
         return await run_agent(request.question)
-    except GraphRecursionError:
-        raise HTTPException(status_code=504, detail="The agent needed too many steps and was stopped.")
+    except GraphRecursionError as exc:
+        raise HTTPException(status_code=504, detail="The agent needed too many steps and was stopped.") from exc

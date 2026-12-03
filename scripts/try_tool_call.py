@@ -18,9 +18,7 @@ tool = {
         "description": "Get the current status of one machine in the factory.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "machine_id": {"type": "string", "description": "Machine ID, for example CNC-03"}
-            },
+            "properties": {"machine_id": {"type": "string", "description": "Machine ID, for example CNC-03"}},
             "required": ["machine_id"],
         },
     },

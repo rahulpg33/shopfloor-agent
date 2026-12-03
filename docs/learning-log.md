@@ -535,7 +535,16 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **unittest**: built in, wordier (`self.assertEqual`), common in older code.
 - ✅ **Real database** (integration tests): realistic, needs Docker.
 - **Mocks/fakes**: fast and need nothing, but test less of the real system.
+- ✅ **pytest `monkeypatch`**: swap a function for one test (used for the fake agent).
+- **`unittest.mock.patch`**: built-in mocking, same idea, more verbose.
+- **FastAPI `dependency_overrides`**: swap dependencies declared with `Depends()` (planned for logins in M5).
 - **Testcontainers**: a fresh database container per test run; clean, more setup.
+
+**Code quality tools**
+- ✅ **ruff**: linter + formatter in one, 10–100× faster than the classic tools.
+- **Black + isort + Flake8**: the classic trio that ruff replaces.
+- **Pylint**: very thorough, slow and noisy.
+- **mypy**: checks types (a different job), possible later.
 
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
@@ -872,6 +881,33 @@ Postgres service container, README start. CI runs only fast tests; the real LLM 
   - **Fixture `cleanup_tickets`:** code after `yield` runs after the test, even if it fails → test tickets are deleted.
 - `uv run pytest -v` → **11 passed in 2.31 s** ✅ (plugins loaded automatically: anyio, langsmith; both came with other packages).
 
+### 4.4 API tests with a fake agent (3 Dec 2026)
+
+- `tests/test_api.py` with FastAPI's `TestClient` (sends requests to the app **without starting a server**):
+  `/health` 200, `/machines?status=down` → WLD-01, unknown status → 422, too-short question → 422,
+  `/ask` with a **fake agent** → exact JSON, fake agent raising `GraphRecursionError` → **504**.
+- **Why a fake:** the real agent needs Ollama (not on GitHub) and 30–80 s per question. API tests check what the **API** does
+  (validation, response shape, error codes); what the **AI** says is tested by evals (M7).
+- `monkeypatch.setattr(api, "run_agent", fake)`: swaps the function **inside `api.py`** for one test only, then restores it.
+  A fake can also raise errors on demand, which is how error handling gets tested.
+- `uv run pytest -v` → **17 passed in 3.62 s** ✅, no Ollama involved.
+
+### 4.5 ruff: linting and formatting (3 Dec 2026)
+
+- `uv add --dev ruff` (0.17.6); `[tool.ruff] line-length = 120`, `[tool.ruff.lint] select = ["E", "F", "I", "B", "UP"]`
+  (basic errors, import order, bugbear bug patterns, modern syntax). 120 instead of 88 because of SQL lines and the prompt.
+- **First `ruff check .`: 6 findings in 3 files:**
+
+| Rule | Where | What it meant | Fix |
+|---|---|---|---|
+| E402 ×2, F811 | `mcp_server.py` lines 14–18 | **Copy-paste leftover** from Lesson 2.6: imports and `mcp = MCPServer(...)` were there twice. Worked (no tool was registered on the first server), so **no test could catch it**; only a code reader can | Deleted the duplicate block |
+| B904 | `api.py` | `raise HTTPException` inside `except` without `from`: the cause gets lost in logs | `except GraphRecursionError as exc: raise ... from exc` |
+| B023 | `scripts/run_questions.py` | Function defined in a loop uses the loop variable: would see the *last* value if called later | Freeze it as a default argument: `calls: list = model_calls` |
+| E501 | `scripts/run_questions.py` | Line 121 > 120 characters | Named the numbers first (`reading`, `writing`, …), shorter print |
+
+- Second run still showed the 3 `mcp_server.py` findings (duplicate not yet removed); after deleting it: **All checks passed!**
+- **Lesson:** tests check *behaviour*; a linter checks the *code itself*. Both are needed.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -958,6 +994,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `uv run python -m shopfloor_agent.agent "question"` | Project folder | Ask the agent (default question if empty) |
 | `uv run uvicorn shopfloor_agent.api:app --reload --port 8000` | Project folder | Start the web API (Swagger at /docs) |
 | `uv run pytest -v` | Project folder | Run all tests, one line per test |
+| `uv run ruff check .` · `uv run ruff format .` | Project folder | Lint the code · format it consistently |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -989,6 +1026,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **CASE WHEN:** SQL's if/else, used to calculate a value in a query.
 - **Fixture (pytest):** helper that prepares something for a test and cleans up afterwards.
 - **Flaky test:** a test that sometimes fails without a real bug (e.g. depends on changing data).
+- **Formatter:** a tool that rewrites code layout consistently (spaces, quotes, line breaks).
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
@@ -1002,6 +1040,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **JOIN:** combines rows of two tables that match on a shared column (`tickets.machine_id = machines.id`).
 - **Integration test:** checks several parts together (here: tools + real database).
 - **Kernel:** the core of an OS that talks to the hardware.
+- **Linter:** a tool that reads code and reports problems and bad habits without running it.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
 - **MCP (Model Context Protocol):** open standard for connecting AI models to tools and data.
 - **npx:** runs a JavaScript tool without installing it permanently (comes with Node.js).
@@ -1013,6 +1052,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **NULL:** "no value" in SQL (Python `None`).
 - **Pydantic model:** a class describing data with rules (types, min/max length); used for validation.
 - **Query parameter:** a value in the URL after `?`, e.g. `/machines?status=down`.
+- **Mock / fake:** a stand-in that replaces a slow or external part during a test.
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
@@ -1079,7 +1119,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
-| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | 🟡 In progress: 4.1–4.3 done (3 Dec 2026) |
+| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | 🟡 In progress: 4.1–4.5 done (3 Dec 2026) |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |

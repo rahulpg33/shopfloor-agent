@@ -54,14 +54,13 @@ def build_graph(client: Client, tools: list[dict]):
     graph.add_edge("tools", "model")
     return graph.compile()
 
+
 async def run_agent(question: str) -> dict:
     """Answer one question with the agent. Returns the answer, the tools used and the time taken."""
     async with Client(SERVER) as client:
         agent = build_graph(client, await load_tools(client))
         start = time.perf_counter()
-        result = await agent.ainvoke(
-            {"messages": [HumanMessage(question)]}, config={"recursion_limit": 10}
-        )
+        result = await agent.ainvoke({"messages": [HumanMessage(question)]}, config={"recursion_limit": 10})
         seconds = time.perf_counter() - start
 
     messages = result["messages"]
@@ -70,6 +69,7 @@ async def run_agent(question: str) -> dict:
         "tools_used": [m.name for m in messages if isinstance(m, ToolMessage)],
         "seconds": round(seconds, 1),
     }
+
 
 async def ask(question: str) -> None:
     """Run one question through the agent and print every step with its time."""
