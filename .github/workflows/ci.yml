@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: shopfloor
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: shopfloor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shopfloor -d shopfloor"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: shopfloor
+      POSTGRES_PASSWORD: ci_only_password
+      POSTGRES_DB: shopfloor
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Load schema and seed data
+        env:
+          PGPASSWORD: ci_only_password
+        run: |
+          psql -h 127.0.0.1 -U shopfloor -d shopfloor -v ON_ERROR_STOP=1 -f db/init/01_schema.sql
+          psql -h 127.0.0.1 -U shopfloor -d shopfloor -v ON_ERROR_STOP=1 -f db/init/02_seed.sql
+
+      - name: Run tests
+        run: uv run pytest -v
