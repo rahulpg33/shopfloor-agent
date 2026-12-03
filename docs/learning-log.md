@@ -23,7 +23,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3b. M1: The factory database](#3b-m1-the-factory-database-postgresql-in-docker-compose)
    - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
    - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
-   - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools-in-progress)
+   - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -504,6 +504,12 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **PydanticAI**: clean typed agents; a good alternative.
 - **CrewAI / AutoGen**: teams of several agents; overkill for one assistant.
 
+**Improving an agent**
+- ✅ **Better tools**: fix the cause (missing `list_machines`), not the symptom.
+- ✅ **Prompt engineering**: free and fast; the model can still ignore rules.
+- **Bigger model**: smarter, but slower on my CPU.
+- **Fine-tuning**: retrain on examples; needs data, a GPU and much more time.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -617,7 +623,7 @@ database directly; it can only call the tools I expose. That is the safety bound
 
 **M2 done ✅ (2 Dec 2026):** my own MCP server with 4 tools (3 read, 1 write), tested in plain Python and through MCP Inspector.
 
-## 3e. M3: The agent (LangGraph + qwen using my MCP tools) (in progress)
+## 3e. M3: The agent (LangGraph + qwen using my MCP tools)
 
 **Goal of M3:** ask a question in the terminal → qwen decides which MCP tools to call → my server answers → qwen replies.
 
@@ -746,6 +752,42 @@ call the tool the model picks). Lesson: always check a library's dependency rang
   Ways to speed up later: shorter tool descriptions, fewer tools per call, shorter answers, or a GPU.
 - Loading (10.5 s) only happened on the first question; after that the model stayed in RAM.
 
+### 3.6 Improving the agent: new tool + system prompt, measured before/after (3 Dec 2026)
+
+- **Design fix:** new tool `list_machines(status=None)` (5 tools now). Its description explains each status:
+  running = normal; warning = running with a problem; down = stopped by a fault; maintenance = planned stop.
+- **Behaviour fix:** a **system prompt** (`SYSTEM_PROMPT` in `agent.py`) with 7 rules, each taken from a measured problem:
+  facts only from tools, copy numbers exactly, `list_machines` for factory-wide questions, `list_open_tickets` when a machine is
+  warning/down, say when tools cannot answer, `create_ticket` only when asked, max 5 sentences/bullets.
+  It is put in front of the messages on every model call (`[SystemMessage(SYSTEM_PROMPT)] + state["messages"]`) but not stored in the state.
+- **Re-run of the same 5 questions** (one run each; the data had one extra open ticket, #8 from the first run, and Q5 created #9):
+
+| # | Before (3.5) | After (3.6) |
+|---|---|---|
+| 1 | ✅ WLD-01 first | ✅ both high WLD-01 tickets (#1, #8) first, then #7 medium; ⚠️ grouped #2 (medium) and #3 (low) under "In Progress" without their priority |
+| 2 | ✅ | ✅ 3 × P-4001, Store C shelf 1 |
+| 3 | ✅ no invention | ✅ no invention |
+| 4 | ❌ missed CMP-01, guessed IDs (5 × `get_machine_status`) | ✅ **WLD-01 down + CMP-01 maintenance**, via 2 × `list_machines`; CNC-03 (warning) correctly not counted |
+| 5 | ✅ ticket 8 | ✅ ticket 9, priority high |
+| **Score** | **4/5** | **5/5** (Q1 with a presentation weakness) |
+
+| Timing | Before | After |
+|---|---|---|
+| Total for 5 questions | 214.6 s | **168.5 s** |
+| Input tokens per question | 1,633–2,112 | 2,241–2,826 (+~600: system prompt + 5th tool) |
+| Output tokens | Q1 268, Q4 259 | Q1 161, Q4 110 (rule 7 "keep answers short") |
+| Q4 alone | 54.0 s | 29.6 s |
+
+- **Lesson:** fixing the **tools** solved the real failure (Q4); the prompt made answers shorter, so writing time went down
+  even though the input got longer. Total **−22 %** (214.6 → 168.5 s) in this single run.
+- **Not explained yet:** reading time per question did not rise although input tokens did (e.g. Q2: 1,716 → 2,324 tokens but
+  19.0 → 15.3 s). Possibly Ollama reuses the unchanged start of the prompt between calls (prompt caching), or normal run-to-run
+  variation. One run each is not enough to tell; repeated runs come in M7.
+- Q5 wrote the title in lower case ("welding wire feeder jams"); harmless, noted.
+
+**M3 done ✅ (3 Dec 2026).** A LangGraph agent with qwen3.5:4b using my MCP server (5 tools), my own MCP v2 adapter,
+a system prompt, and a measured before/after improvement.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -766,6 +808,8 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 
 - Agent, 5 questions (3 Dec 2026, one run each): **4/5 correct**; 24–83 s per question; reading ~90 tokens/s, writing ~8 tokens/s;
   ~1,600–2,100 input tokens per question because the 4 tool schemas are sent with every model call.
+
+- After system prompt + `list_machines` tool (3 Dec 2026, one run each): **5/5**, total 168.5 s vs 214.6 s before (−22 %).
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -881,6 +925,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Seed data:** example data loaded into a fresh database.
 - **SQL injection:** an attack where input text is executed as SQL.
 - **stdio:** standard input/output, the text pipes a program reads from and writes to.
+- **System prompt:** hidden instructions sent before the conversation (role + rules); the user doesn't see it.
 - **Swap:** disk space used as slow overflow memory.
 - **Transaction:** a group of database changes saved all together (commit) or not at all (rollback).
 - **Tool call:** the model's request to run a tool (name + arguments); the model never runs it itself.
@@ -924,6 +969,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   but wrote "one" bearing set when the data said 2. That's why I evaluate final answers against the database in M7.
 - **Your agent gave a wrong answer: model problem or design problem?** "Which machines are not running?" failed because no tool
   lists all machines, so the model guessed IDs. Fix the design first (add a tool), then judge the model.
+- **How did you improve your agent?** I measured 5 questions, found 1 failure caused by a missing tool, added the tool and a
+  system prompt built from observed errors, and re-ran: 4/5 → 5/5 and 214.6 s → 168.5 s (single runs, so I call it a first signal).
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -936,8 +983,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
-| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1–3.5 done (3 Dec 2026) |
-| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
+| **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
+| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | Next |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |

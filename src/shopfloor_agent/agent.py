@@ -6,7 +6,7 @@ import sys
 import time
 
 from dotenv import load_dotenv
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, MessagesState, StateGraph
 from mcp import Client
@@ -16,13 +16,23 @@ from shopfloor_agent.mcp_client import SERVER, load_tools, run_tool
 load_dotenv()
 MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
 
+SYSTEM_PROMPT = """You are the maintenance assistant of the factory "Werk Nord". You help operators and technicians.
+Rules:
+1. Only state facts that come from tool results. Never guess machine IDs, numbers or dates.
+2. Copy numbers, IDs and dates exactly as the tools return them.
+3. For questions about several machines, a line or the whole factory, call list_machines first.
+4. When a machine has status warning or down, also call list_open_tickets for that machine.
+5. If the tools cannot answer the question, say so clearly.
+6. Only call create_ticket when the user explicitly asks to create or open a ticket.
+7. Keep answers short: at most 5 sentences or bullet points."""
+
 
 def build_graph(client: Client, tools: list[dict]):
     """Build the agent graph: model -> (tools -> model)* -> END."""
     llm = ChatOllama(model=MODEL, reasoning=False, temperature=0).bind_tools(tools)
 
     async def call_model(state: MessagesState) -> dict:
-        response = await llm.ainvoke(state["messages"])
+        response = await llm.ainvoke([SystemMessage(SYSTEM_PROMPT)] + state["messages"])
         return {"messages": [response]}
 
     async def call_tools(state: MessagesState) -> dict:

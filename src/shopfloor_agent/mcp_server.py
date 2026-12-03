@@ -17,6 +17,27 @@ from shopfloor_agent.db import get_connection
 
 mcp = MCPServer("shopfloor")
 
+@mcp.tool()
+def list_machines(
+    status: Literal["running", "warning", "down", "maintenance"] | None = None,
+) -> list[dict]:
+    """List all machines in the factory with their line and status, optionally only one status.
+
+    Use this for questions about several machines, a production line or the whole factory,
+    for example "which machines are down?". Status meanings:
+    running = normal operation; warning = still running but with a problem;
+    down = stopped because of a fault; maintenance = stopped for planned service.
+
+    Args:
+        status: Optional filter, one of "running", "warning", "down", "maintenance".
+    """
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT id, name, machine_type, line, status FROM machines "
+            "WHERE (%(status)s::text IS NULL OR status = %(status)s) ORDER BY id",
+            {"status": status},
+        ).fetchall()
+
 
 @mcp.tool()
 def get_machine_status(machine_id: str) -> dict:
