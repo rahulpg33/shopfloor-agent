@@ -24,7 +24,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
    - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
    - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
-   - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci-in-progress)
+   - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -546,6 +546,13 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Pylint**: very thorough, slow and noisy.
 - **mypy**: checks types (a different job), possible later.
 
+**CI/CD**
+- ✅ **GitHub Actions**: built into GitHub, free for public repos, service containers for Postgres.
+- **GitLab CI**: same idea inside GitLab; common in German companies.
+- **Jenkins**: older, self-hosted, very flexible, needs maintenance.
+- **Azure Pipelines**: Microsoft's CI, common with Azure.
+- **pre-commit hooks**: checks on my PC before each commit; a complement to CI.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -824,7 +831,7 @@ call the tool the model picks). Lesson: always check a library's dependency rang
 **M3 done ✅ (3 Dec 2026).** A LangGraph agent with qwen3.5:4b using my MCP server (5 tools), my own MCP v2 adapter,
 a system prompt, and a measured before/after improvement.
 
-## 3f. M4: Web API, tests and CI (in progress)
+## 3f. M4: Web API, tests and CI
 
 **Goal of M4:** the agent becomes a **web API** (FastAPI, with a clickable Swagger page), gets **automatic tests** (pytest)
 and **CI** (GitHub Actions runs lint + tests on every push).
@@ -907,6 +914,20 @@ Postgres service container, README start. CI runs only fast tests; the real LLM 
 
 - Second run still showed the 3 `mcp_server.py` findings (duplicate not yet removed); after deleting it: **All checks passed!**
 - **Lesson:** tests check *behaviour*; a linter checks the *code itself*. Both are needed.
+
+### 4.6 GitHub Actions CI (3 Dec 2026)
+
+- `.github/workflows/ci.yml`: runs on every push to `main` and on pull requests, on `ubuntu-latest`:
+  **service container** `postgres:18` (healthcheck) → `actions/checkout@v6` → `astral-sh/setup-uv@v7` → `uv sync --locked`
+  (fails if `uv.lock` is out of date) → `ruff check` → `ruff format --check` → load `01_schema.sql` and `02_seed.sql` with
+  `psql -v ON_ERROR_STOP=1` → `pytest -v`.
+- Settings come from `env:` in the workflow (no `.env` on GitHub). The password is a throw-away value for a temporary database
+  inside GitHub's machine; real secrets would go into GitHub Secrets.
+- No Ollama in CI: the API tests use the fake agent, real-LLM evals run locally (M7).
+- First attempt did not run: the file was at `workflows/.github/ci.yml` (see Problems table).
+- **First real run (commit `6cd5ec5`): ✅ success on the first try**, all 13 steps green, about **33 s**
+  (started 16:59:21 UTC, finished 16:59:54 UTC).
+- README rewritten as an honest "work in progress" page with a **CI badge**, what works today, architecture and how to run.
 
 ## 4. Measurements
 
@@ -1014,6 +1035,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **CASE WHEN:** SQL's if/else, e.g. turn quantity 0 into `'OUT OF STOCK'`.
 - **Bind mount:** a folder from my PC shown inside a container (my `db/init` SQL files).
 - **Constraint:** a rule the database enforces (primary key, foreign key, check, not null).
+- **CI (Continuous Integration):** every push is checked automatically on a fresh machine (lint + tests).
 - **Client / daemon:** the command I type vs. the background service that does the work.
 - **Context window:** how many tokens a model can see at once.
 - **Defense in depth:** several independent safety layers, so one failure is not enough.
@@ -1057,6 +1079,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
+- **Service container:** an extra container (e.g. Postgres) that CI starts next to the tests.
 - **Seed data:** example data loaded into a fresh database.
 - **SQL injection:** an attack where input text is executed as SQL.
 - **stdio:** standard input/output, the text pipes a program reads from and writes to.
@@ -1107,6 +1130,9 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   lists all machines, so the model guessed IDs. Fix the design first (add a tool), then judge the model.
 - **How did you improve your agent?** I measured 5 questions, found 1 failure caused by a missing tool, added the tool and a
   system prompt built from observed errors, and re-ran: 4/5 → 5/5 and 214.6 s → 168.5 s (single runs, so I call it a first signal).
+- **How is your project tested?** 17 pytest tests: tool tests against a real Postgres and API tests with a fake agent.
+  GitHub Actions runs ruff + all tests on every push with a Postgres service container (~33 s). The LLM itself is
+  checked separately with evals, because it is slow and not deterministic.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -1120,8 +1146,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
-| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | 🟡 In progress: 4.1–4.5 done (3 Dec 2026) |
-| M5 | Login with roles (JWT), tool filtering, audit log | |
+| **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
+| M5 | Login with roles (JWT), tool filtering, audit log | Next |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
