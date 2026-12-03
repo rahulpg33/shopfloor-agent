@@ -1,0 +1,77 @@
+"""The shopfloor agent: a LangGraph loop of model -> tools -> model, using my MCP server."""
+
+import asyncio
+import os
+import sys
+import time
+
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_ollama import ChatOllama
+from langgraph.graph import END, START, MessagesState, StateGraph
+from mcp import Client
+
+from shopfloor_agent.mcp_client import SERVER, load_tools, run_tool
+
+load_dotenv()
+MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+
+
+def build_graph(client: Client, tools: list[dict]):
+    """Build the agent graph: model -> (tools -> model)* -> END."""
+    llm = ChatOllama(model=MODEL, reasoning=False, temperature=0).bind_tools(tools)
+
+    async def call_model(state: MessagesState) -> dict:
+        response = await llm.ainvoke(state["messages"])
+        return {"messages": [response]}
+
+    async def call_tools(state: MessagesState) -> dict:
+        last = state["messages"][-1]
+        results = []
+        for call in last.tool_calls:
+            output = await run_tool(client, call["name"], call["args"])
+            results.append(ToolMessage(content=output, tool_call_id=call["id"], name=call["name"]))
+        return {"messages": results}
+
+    def should_continue(state: MessagesState) -> str:
+        return "tools" if state["messages"][-1].tool_calls else END
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("model", call_model)
+    graph.add_node("tools", call_tools)
+    graph.add_edge(START, "model")
+    graph.add_conditional_edges("model", should_continue, ["tools", END])
+    graph.add_edge("tools", "model")
+    return graph.compile()
+
+
+async def ask(question: str) -> None:
+    """Run one question through the agent and print every step with its time."""
+    async with Client(SERVER) as client:
+        tools = await load_tools(client)
+        agent = build_graph(client, tools)
+        start = time.perf_counter()
+        async for update in agent.astream(
+            {"messages": [HumanMessage(question)]},
+            config={"recursion_limit": 10},  # safety stop: max 10 steps
+            stream_mode="updates",
+        ):
+            for node, data in update.items():
+                elapsed = time.perf_counter() - start
+                for msg in data["messages"]:
+                    if node == "tools":
+                        print(f"[{elapsed:5.1f} s] tool {msg.name} returned {len(msg.content)} characters")
+                    elif msg.tool_calls:
+                        calls = [(c["name"], c["args"]) for c in msg.tool_calls]
+                        print(f"[{elapsed:5.1f} s] model asks for: {calls}")
+                    else:
+                        print(f"[{elapsed:5.1f} s] final answer:\n{msg.content}")
+
+
+def main() -> None:
+    question = " ".join(sys.argv[1:]) or "Is CNC-03 OK, and do we have the parts to repair it?"
+    asyncio.run(ask(question))
+
+
+if __name__ == "__main__":
+    main()

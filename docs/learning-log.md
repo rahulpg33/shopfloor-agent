@@ -497,6 +497,13 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - ✅ **`langchain-ollama`** (from 3.4): the same model wrapped for LangChain/LangGraph.
 - **OpenAI-compatible endpoint**: Ollama also speaks the OpenAI API, so OpenAI code can switch to a local model.
 
+**Agent frameworks**
+- ✅ **LangGraph**: agent as a graph (state, nodes, edges); full control, common in job ads.
+- **Plain while loop**: fine for one loop, messy once roles, memory and tracing are added.
+- **LangChain `create_agent`**: prebuilt agent in one line; hides the graph.
+- **PydanticAI**: clean typed agents; a good alternative.
+- **CrewAI / AutoGen**: teams of several agents; overkill for one assistant.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -681,6 +688,31 @@ call the tool the model picks). Lesson: always check a library's dependency rang
 - Step 1 (37.9 s) was slower than in 3.1 (26.5 s with one tool): likely the 4 tool schemas make a longer prompt
   (plus model load). Still to be measured in 3.5.
 
+### 3.4 LangGraph: the real agent loop (3 Dec 2026)
+
+- `src/shopfloor_agent/agent.py`: `StateGraph(MessagesState)` with two **nodes** (`model`, `tools`), edges
+  `START → model`, a **conditional edge** `model → tools` if the last message has tool calls, else `END`, and `tools → model`.
+  - **State** = shared memory (the `messages` list; nodes return new messages, LangGraph appends them).
+  - `ChatOllama(model, reasoning=False, temperature=0).bind_tools(tools)`: thinking off; temperature 0 = most likely
+    answer every time (repeatable, good for evals); tool schemas come from my adapter.
+  - `ToolMessage(content, tool_call_id, name)` links each result to the request it answers.
+  - `recursion_limit: 10` = safety stop against endless tool loops.
+  - `astream(..., stream_mode="updates")` prints every step live with a timestamp.
+- **Run 1, "Is CNC-03 OK, and do we have the parts to repair it?"** (`uv run python -m shopfloor_agent.agent`):
+
+| Time | Step |
+|---|---|
+| 42.2 s | model asks for **two tools at once**: `get_machine_status` + `check_spare_part` (CNC-03) ✅ |
+| 42.4 s | both tools returned (192 and 435 characters): **~0.2 s for both** |
+| 69.2 s | final answer: warning, 11,840 h, last maintenance 14 June 2026, bearing set **quantity 2** in stock, drive belt not ✅ |
+
+- All facts in the answer match the database; this time the quantity was right (in 3.3 it said "one").
+  One run only, so no conclusion yet about whether that is stable.
+- **Parallel tool calls:** the model asked for both tools in one step, so only 2 model calls were needed.
+- **Where the time goes:** tools ~0.2 s, model ~69 s (42 s first call, 27 s final answer). The model is the bottleneck.
+- **Observation:** it did not check `list_open_tickets`, so it missed the existing ticket "Spindle vibration above warning limit"
+  and asked the user what causes the warning. Candidate for the system prompt in 3.6 and an eval case in M7.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -758,6 +790,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `cmd 2>&1 \| Tee-Object last-output.txt` | PowerShell | Show output **and** save it to a file |
 | `winget install OpenJS.NodeJS.LTS` | PowerShell | Install Node.js (needed for npx / MCP Inspector) |
 | `npx -y @modelcontextprotocol/inspector <server command>` | Project folder | Open MCP Inspector for my server (Ctrl+C stops it) |
+| `uv run python -m shopfloor_agent.agent "question"` | Project folder | Ask the agent (default question if empty) |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -790,6 +823,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
 - **Hallucination:** the model states something that is not supported by its input (here: a wrong quantity).
+- **Graph (LangGraph):** an agent drawn as a flowchart: state, nodes (steps) and edges (arrows, some conditional).
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
 - **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
 - **Idempotent:** running it twice gives the same result as once.
@@ -814,6 +848,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Swap:** disk space used as slow overflow memory.
 - **Transaction:** a group of database changes saved all together (commit) or not at all (rollback).
 - **Tool call:** the model's request to run a tool (name + arguments); the model never runs it itself.
+- **Temperature:** randomness of the model's word choice; 0 = always the most likely word (repeatable).
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
 - **Volume (named):** storage managed by Docker that survives container restarts.
@@ -863,7 +898,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M0** | WSL2, Docker, RAM limit, Ollama + speed test, uv + Python, Git, GitHub repo | ✅ Done (22 Nov 2026) |
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
-| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1–3.3 done (2 Dec 2026) |
+| M3 | First LangGraph agent using the MCP tools | 🟡 In progress: 3.1–3.4 done (3 Dec 2026) |
 | M4 | FastAPI + Swagger, pytest, GitHub Actions CI | |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
