@@ -24,6 +24,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3c. Tool choices](#3c-tool-choices-why-this-tool-and-not-another)
    - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
    - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
+   - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -510,6 +511,25 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Bigger model**: smarter, but slower on my CPU.
 - **Fine-tuning**: retrain on examples; needs data, a GPU and much more time.
 
+**Web APIs**
+- ✅ **FastAPI**: async, automatic input validation (Pydantic) and Swagger docs; very common in AI job ads.
+- **Flask**: older and simpler; no built-in validation or Swagger.
+- **Django REST Framework**: big, with admin and ORM; for large websites.
+- **Litestar**: similar to FastAPI, less common.
+- ✅ **Uvicorn**: the web server for async apps; **Gunicorn** often manages several Uvicorn workers in production.
+- **REST** (standard web addresses) vs **GraphQL** (client picks fields) vs **gRPC** (fast binary, server-to-server).
+
+**Validating data**
+- ✅ **Pydantic**: models with rules; FastAPI validates input/output and documents it automatically.
+- **dataclasses**: built into Python, no validation.
+- **marshmallow**: older validation library.
+
+**Calling an API by hand**
+- ✅ **Small Python script (urllib)**: repeatable, output saved to a file.
+- **Swagger**: clicking, good for exploring.
+- **curl / Invoke-RestMethod**: one-liners, tricky quoting in PowerShell.
+- **Postman / Bruno**: desktop apps for API testing.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -788,6 +808,51 @@ call the tool the model picks). Lesson: always check a library's dependency rang
 **M3 done ✅ (3 Dec 2026).** A LangGraph agent with qwen3.5:4b using my MCP server (5 tools), my own MCP v2 adapter,
 a system prompt, and a measured before/after improvement.
 
+## 3f. M4: Web API, tests and CI (in progress)
+
+**Goal of M4:** the agent becomes a **web API** (FastAPI, with a clickable Swagger page), gets **automatic tests** (pytest)
+and **CI** (GitHub Actions runs lint + tests on every push).
+
+**Versions checked (3 Dec 2026):** `fastapi` 0.165.1, `uvicorn` 0.55.0, `pytest` 9.2.0, `ruff` 0.17.6.
+
+**Plan:** 4.1 FastAPI basics (`/health`, Swagger) · 4.2 `/machines` and `/ask` with Pydantic models · 4.3 pytest for the tools
+(real database) · 4.4 API tests with a fake agent (no Ollama needed) · 4.5 ruff (lint + format) · 4.6 GitHub Actions CI with a
+Postgres service container, README start. CI runs only fast tests; the real LLM is not available on GitHub's servers.
+
+### 4.1 FastAPI basics (3 Dec 2026)
+
+- `uv add fastapi uvicorn` → `fastapi` 0.165.1 (uvicorn was already there as an mcp dependency; now an official one).
+- `src/shopfloor_agent/api.py`: `app = FastAPI(title=..., version=..., description=...)` and `@app.get("/health")` → `{"status": "ok"}`.
+  A health check is standard: Docker and cloud platforms call it to ask "are you alive?".
+- Started with `uv run uvicorn shopfloor_agent.api:app --reload --port 8000` (`module:object`; `--reload` restarts on save;
+  listens on 127.0.0.1 only by default).
+- `/health` and the auto-generated **Swagger page** `/docs` ("Shopfloor Agent API - Swagger UI") opened in the browser ✅.
+- Opening `http://127.0.0.1:8000` gave `{"detail":"Not Found"}` = **404**: the server works, but `/` has no endpoint.
+- HTTP status codes: 200 OK · 404 not found · 422 invalid input · 500 server error.
+- Swagger showed the example `{"additionalProp1": {}}` for `/health` because the return type is just `dict`:
+  FastAPI only knows the shape of the data when I describe it with Pydantic models (Lesson 4.2).
+
+### 4.2 `/machines` and `/ask` with Pydantic models (3 Dec 2026)
+
+- `agent.py`: new `run_agent(question)` → `{"answer", "tools_used", "seconds"}` (one function used by the API).
+- `api.py`: Pydantic models `Health`, `Machine`, `AskRequest` (`question: str = Field(min_length=3, max_length=500)`),
+  `AskResponse`; endpoints `GET /health`, `GET /machines?status=…` (**no AI**, calls `list_machines` directly) and
+  `POST /ask` (agent; `GraphRecursionError` → HTTP 504). `response_model=` gives Swagger the real data shape
+  (the `additionalProp1` example disappeared) and filters what goes out.
+- Checked with `scripts/call_api.py` (stdlib `urllib`; prints status code + JSON; better than screenshots for long answers):
+
+| Call | Result |
+|---|---|
+| `GET /machines?status=down` | **200**, only WLD-01 ✅ |
+| `POST /ask {"question": "hi"}` | **422** `string_too_short`, "at least 3 characters": rejected before my code ran ✅ |
+| `POST /ask` "Which machines are not running right now?" | **200**, WLD-01 (down) + CMP-01 (maintenance) ✅, `list_machines` × 2, **62.9 s** |
+
+- **Open question:** the same question took 29.6 s in 3.6 but 62.9 s through the API (and an earlier API run I could only
+  partly see took 82.1 s and also used `list_open_tickets`). Possible reasons: the model had been unloaded (idle > 5 min → reload),
+  the uvicorn server sharing the CPU, or a different tool path. Not measured; Langfuse (M6) will show the time per step.
+- Design note: each `/ask` request starts a new MCP server process. Fine for one user; later improvement: keep one MCP
+  connection open for the whole app (FastAPI lifespan).
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -837,6 +902,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| Browser showed `{"detail": "Not Found"}` | Opened `http://127.0.0.1:8000` (path `/`), which has no endpoint | Use `/health` or `/docs`; read Uvicorn's log line (`"GET / HTTP/1.1" 404`) | 404 = server works, address unknown; paths are case-sensitive |
 | `ModuleNotFoundError: No module named 'shopfloor_agent.mcp_client'` | `mcp_client.py` was saved in `scripts/` instead of `src/shopfloor_agent/` | Moved the file into the package folder | `import shopfloor_agent.x` only finds files inside `src/shopfloor_agent/`; read the error's module path |
 | `node --version` wrote nothing to `last-output.txt` | Command not found → PowerShell stops the line before `Tee-Object` runs (and it ran in another folder) | Installed Node.js 26 LTS with `winget install OpenJS.NodeJS.LTS` | No new output is also a clue |
 | `npx` not recognized after installing Node.js | VS Code was already open and kept the old PATH; new terminals inside VS Code copy it | Close VS Code completely and reopen (or restart the PC) | New programs need a fresh PATH: restart the app, not only the terminal |
@@ -871,6 +937,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `winget install OpenJS.NodeJS.LTS` | PowerShell | Install Node.js (needed for npx / MCP Inspector) |
 | `npx -y @modelcontextprotocol/inspector <server command>` | Project folder | Open MCP Inspector for my server (Ctrl+C stops it) |
 | `uv run python -m shopfloor_agent.agent "question"` | Project folder | Ask the agent (default question if empty) |
+| `uv run uvicorn shopfloor_agent.api:app --reload --port 8000` | Project folder | Start the web API (Swagger at /docs) |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -894,6 +961,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Defense in depth:** several independent safety layers, so one failure is not enough.
 - **Distro:** a complete Linux package (kernel + tools), e.g. Ubuntu.
 - **Docker Compose:** one YAML file that describes and starts containers together.
+- **Endpoint:** one address + method of an API, e.g. `GET /health`.
 - **Environment variable:** a named value the shell knows, e.g. `$env:USERPROFILE`.
 - **Exit code 0:** the program finished successfully; other numbers mean errors.
 - **Foreign key:** a column that must match an existing row in another table.
@@ -904,6 +972,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Dependency:** a package that another package needs to work (installed automatically).
 - **Hallucination:** the model states something that is not supported by its input (here: a wrong quantity).
 - **Graph (LangGraph):** an agent drawn as a flowchart: state, nodes (steps) and edges (arrows, some conditional).
+- **HTTP status code:** number in every web answer: 200 OK, 404 not found, 422 bad input, 500 server error.
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
 - **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
 - **Idempotent:** running it twice gives the same result as once.
@@ -919,6 +988,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **psql:** the command-line tool to talk to PostgreSQL.
 - **Parameterized query:** SQL with placeholders (`%s`); values are sent separately, preventing SQL injection.
 - **NULL:** "no value" in SQL (Python `None`).
+- **Pydantic model:** a class describing data with rules (types, min/max length); used for validation.
+- **Query parameter:** a value in the URL after `?`, e.g. `/machines?status=down`.
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
@@ -984,7 +1055,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M1** | PostgreSQL in Docker Compose + fictional factory data | ✅ Done (2 Dec 2026), commit `2a717fb` |
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
-| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | Next |
+| M4 | FastAPI + Swagger, pytest, GitHub Actions CI | 🟡 In progress: 4.1–4.2 done (3 Dec 2026) |
 | M5 | Login with roles (JWT), tool filtering, audit log | |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
