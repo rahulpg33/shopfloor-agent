@@ -25,6 +25,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
    - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
    - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
+   - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -553,6 +554,12 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Azure Pipelines**: Microsoft's CI, common with Azure.
 - **pre-commit hooks**: checks on my PC before each commit; a complement to CI.
 
+**Storing passwords**
+- ✅ **Argon2** (via pwdlib): current recommendation, slow and memory-hard.
+- **bcrypt**: older, still fine, very widespread.
+- **SHA-256 / MD5**: never for passwords: built to be fast, which helps attackers.
+- **Encryption**: reversible with a key; wrong for passwords.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -929,6 +936,37 @@ Postgres service container, README start. CI runs only fast tests; the real LLM 
   (started 16:59:21 UTC, finished 16:59:54 UTC).
 - README rewritten as an honest "work in progress" page with a **CI badge**, what works today, architecture and how to run.
 
+## 3g. M5: Login, roles and audit log (in progress)
+
+**Goal of M5:** operators may only ask and read; technicians may also create tickets; every tool call is written to an
+audit log; `created_by` becomes the real logged-in user.
+
+- **Authentication** = who are you? (login → token). **Authorization** = what may you do? (role).
+- Design: `POST /token` checks the password hash in Postgres and returns a signed **JWT** (30 min). `/ask` reads the role from the
+  JWT; operators' agents only get the 4 read tools; the MCP server **checks the role again** and writes `audit_log`
+  (defense in depth: the model never sees the tool, and even if it called it, the server refuses).
+- Versions checked (7 Dec 2026): `pyjwt` 2.15.1 (already installed via mcp), `pwdlib` 0.4.2 with argon2.
+- Plan: 5.1 password hashing + `users`/`audit_log` tables · 5.2 JWT login · 5.3 protect endpoints (401/403) ·
+  5.4 role-based tools + server enforcement · 5.5 audit log · 5.6 tests, CI, commit.
+
+### 5.1 Password hashing, `users` and `audit_log` tables (7 Dec 2026)
+
+- **Never store passwords**, only a **hash**: one-way, salted (same password → different hashes), and argon2 is deliberately
+  slow and memory-hungry so guessing is expensive. Login = hash what was typed and compare.
+- `uv add "pwdlib[argon2]"` → pwdlib 0.4.2. `src/shopfloor_agent/security.py`: `hash_password()`, `verify_password()`
+  using `PasswordHash.recommended()` (argon2id).
+- `db/init/03_users_audit.sql`: `users` (username PK, `password_hash`, `role` CHECK operator/technician, `full_name`) and
+  `audit_log` (BIGINT identity, username, role, tool, `arguments JSONB`, `outcome` CHECK ok/error/denied, `created_at`).
+- **No passwords or hashes in the public repo:** `scripts/create_user.py` asks for the password with `getpass` (not shown),
+  stores only the hash, and uses `INSERT … ON CONFLICT DO UPDATE` (upsert: safe to run twice).
+- `reset_db.ps1` → 5 tables (test tickets 7–9 from earlier lessons are gone; clean demo data again).
+- Created **anna** (operator, Anna Weber) and **marco** (technician, Marco Huber). Stored values start with
+  `$argon2id$v=19$m=65536,t=3,p=4$…`: algorithm, version, **64 MB memory, 3 iterations, 4 threads**, then salt and hash.
+  The two hashes differ completely ✅.
+- ruff found 2 files **without a final newline** (`create_user.py`, `security.py`); CI's format check would have failed.
+  Fix: `uv run ruff format .` before committing (or VS Code setting "Files: Insert Final Newline").
+- CI workflow now also loads `03_users_audit.sql`.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1017,6 +1055,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | `uv run uvicorn shopfloor_agent.api:app --reload --port 8000` | Project folder | Start the web API (Swagger at /docs) |
 | `uv run pytest -v` | Project folder | Run all tests, one line per test |
 | `uv run ruff check .` · `uv run ruff format .` | Project folder | Lint the code · format it consistently |
+| `uv run python scripts/create_user.py <name> <role> "<Full Name>"` | Project folder | Create/update a user (asks for the password) |
 | `docker compose up -d` · `docker compose ps` | Project folder | Start services in background · status (look for `healthy`) |
 | `docker compose logs db` | Project folder | What Postgres printed |
 | `docker compose down` · `down -v` | Project folder | Stop and remove containers · **also delete the data volume** |
@@ -1031,6 +1070,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 
 - **Alias:** a short nickname for a table or column in a query (`tickets t`, `m.name AS machine`).
 - **async / await:** Python's way to wait for slow things (network, other programs) without freezing.
+- **Audit log:** a permanent record of who did what and when.
 - **Admin / elevated:** running with rights to change system settings (the blue "Yes" prompt).
 - **CASE WHEN:** SQL's if/else, e.g. turn quantity 0 into `'OUT OF STOCK'`.
 - **Bind mount:** a folder from my PC shown inside a container (my `db/init` SQL files).
@@ -1056,6 +1096,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Hallucination:** the model states something that is not supported by its input (here: a wrong quantity).
 - **Graph (LangGraph):** an agent drawn as a flowchart: state, nodes (steps) and edges (arrows, some conditional).
 - **HTTP status code:** number in every web answer: 200 OK, 404 not found, 422 bad input, 500 server error.
+- **Hash (password):** one-way fingerprint of a password; the real password cannot be recovered from it.
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
 - **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
 - **Idempotent:** running it twice gives the same result as once.
@@ -1080,10 +1121,12 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
 - **Service container:** an extra container (e.g. Postgres) that CI starts next to the tests.
+- **Salt:** random value mixed into a password hash so equal passwords get different hashes.
 - **Seed data:** example data loaded into a fresh database.
 - **SQL injection:** an attack where input text is executed as SQL.
 - **stdio:** standard input/output, the text pipes a program reads from and writes to.
 - **System prompt:** hidden instructions sent before the conversation (role + rules); the user doesn't see it.
+- **Upsert:** insert a row, or update it if it already exists (`ON CONFLICT … DO UPDATE`).
 - **Swap:** disk space used as slow overflow memory.
 - **Transaction:** a group of database changes saved all together (commit) or not at all (rollback).
 - **Tool call:** the model's request to run a tool (name + arguments); the model never runs it itself.
@@ -1147,7 +1190,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
-| M5 | Login with roles (JWT), tool filtering, audit log | Next |
+| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1 done (7 Dec 2026) |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
