@@ -572,6 +572,13 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Policy engine (OPA, Casbin)**: rules outside the code; for many roles and rules.
 - **MCP OAuth (Streamable HTTP)**: official MCP auth when the server is a network service.
 
+**Audit logging**
+- ✅ **Decorator in the MCP server**: one place, no client can skip it.
+- **Logging inside each tool**: duplicated, easy to forget.
+- **Client-side logging**: misses other MCP clients.
+- **Database triggers**: log data changes, but not reads or denied attempts.
+- **External log systems (ELK, Loki, Splunk)**: for many services; overkill here.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -1036,6 +1043,28 @@ audit log; `created_by` becomes the real logged-in user.
 - Forgot marco's password: it **cannot be recovered** (only an argon2 hash is stored); reset it by re-running
   `create_user.py` (upsert). That's how real systems work: reset, never "send the old password".
 
+### 5.5 Audit log (8 Dec 2026)
+
+- **Where:** in the MCP server, so no client (API, Inspector, Claude Desktop) can skip it.
+- `write_audit(tool, arguments, outcome)` inserts into `audit_log` with the user from `current_user()`; arguments stored with
+  psycopg's `Jsonb(...)` in the JSONB column.
+- **Decorator `@audited`** (under each `@mcp.tool()`; decorators apply bottom-up): `inspect.signature(func).bind(...)` → named
+  inputs; runs the tool; outcome `denied` (error starts with "Permission denied"), `error` (other error dict or exception, which is
+  re-raised), else `ok`. **`functools.wraps`** keeps name, docstring and signature, which MCP needs for the tool schema (checked
+  separately: the wrapped tool still shows the right schema incl. the priority enum).
+- Trade-off: ticket and audit row are two separate transactions (a crash in between = ticket without log row);
+  a bank would use one transaction or an outbox pattern.
+- API: `require_technician` (second guard, stacked on `CurrentUser`) → **403** for operators; `GET /audit?limit=` with
+  `Query(ge=1, le=200)` (limit 0 → 422) and an `AuditEntry` response model.
+- Tests: audit row for an `ok` call and a `denied` call; `/audit` 403 for operator, 200 for technician, 422 for limit 0.
+  **25 passed in 3.54 s** ✅.
+- **Real audit log** (newest 8 rows) showed all three outcomes:
+  `denied` for operators calling `create_ticket`; `error` for the 3 invalid inputs; `ok` for reads and the valid ticket.
+  - Inputs are stored **raw** (`"  Test: belt noise  "`, `"Low"`, `"cnv-04"`): what was really sent, useful for investigations.
+  - Calls without an identity show as **`anonymous / operator`** (least-privilege default visible in the log).
+  - JSONB reorders keys (`title, priority, machine_id`): JSONB stores its own normalized order, not the input order.
+  - The tests write into the dev database's audit log; a real project would use a separate test database.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1150,6 +1179,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Client / daemon:** the command I type vs. the background service that does the work.
 - **Context window:** how many tokens a model can see at once.
 - **Defense in depth:** several independent safety layers, so one failure is not enough.
+- **Decorator:** a function that wraps another function to add behaviour before/after it (`@audited`, `@mcp.tool()`).
 - **Distro:** a complete Linux package (kernel + tools), e.g. Ubuntu.
 - **Docker Compose:** one YAML file that describes and starts containers together.
 - **Endpoint:** one address + method of an API, e.g. `GET /health`.
@@ -1253,6 +1283,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **How is your project tested?** 17 pytest tests: tool tests against a real Postgres and API tests with a fake agent.
   GitHub Actions runs ruff + all tests on every push with a Postgres service container (~33 s). The LLM itself is
   checked separately with evals, because it is slow and not deterministic.
+- **How do you make an AI agent accountable?** Every tool call is logged in the MCP server with the real user, role, inputs and
+  outcome (ok/error/denied); the identity comes from the JWT, never from the model; reading the log needs the technician role (403 otherwise).
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -1267,7 +1299,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
-| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1–5.4 done (8 Dec 2026) |
+| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1–5.5 done (8 Dec 2026) |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |

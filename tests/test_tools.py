@@ -94,3 +94,26 @@ def test_create_ticket_denied_for_operator(monkeypatch):
     monkeypatch.setenv("SHOPFLOOR_ROLE", "operator")
     result = create_ticket("CNC-01", "Operator tries to create a ticket", "low")
     assert result == {"error": "Permission denied: only technicians may create tickets."}
+
+
+def latest_audit_row() -> dict:
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT username, role, tool, arguments, outcome FROM audit_log ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+
+
+def test_audit_logs_ok_call(monkeypatch):
+    monkeypatch.setenv("SHOPFLOOR_USER", "audit_tester")
+    get_machine_status("CNC-03")
+    row = latest_audit_row()
+    assert (row["username"], row["tool"], row["outcome"]) == ("audit_tester", "get_machine_status", "ok")
+    assert row["arguments"] == {"machine_id": "CNC-03"}
+
+
+def test_audit_logs_denied_call(monkeypatch):
+    monkeypatch.setenv("SHOPFLOOR_USER", "audit_tester")
+    monkeypatch.setenv("SHOPFLOOR_ROLE", "operator")
+    create_ticket("CNC-01", "Operator tries again", "low")
+    row = latest_audit_row()
+    assert (row["role"], row["tool"], row["outcome"]) == ("operator", "create_ticket", "denied")

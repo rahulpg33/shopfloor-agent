@@ -70,3 +70,18 @@ def test_ask_agent_too_many_steps_gives_504(monkeypatch):
     monkeypatch.setattr(api, "run_agent", stuck_agent)
 
     assert client.post("/ask", json={"question": "Loop forever please"}).status_code == 504
+
+
+def test_audit_forbidden_for_operator():
+    api.app.dependency_overrides[api.get_current_user] = lambda: api.User(username="test_op", role="operator")
+    assert client.get("/audit").status_code == 403
+
+
+def test_audit_readable_for_technician():
+    response = client.get("/audit", params={"limit": 5})
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+
+def test_audit_limit_is_checked():
+    assert client.get("/audit", params={"limit": 0}).status_code == 422

@@ -1,9 +1,12 @@
 """MCP server exposing factory tools for the shopfloor agent."""
 
+import functools
+import inspect
 import os
 from typing import Literal
 
 from mcp.server import MCPServer
+from psycopg.types.json import Jsonb
 
 from shopfloor_agent.db import get_connection
 
@@ -13,10 +16,42 @@ def current_user() -> tuple[str, str]:
     return os.environ.get("SHOPFLOOR_USER", "anonymous"), os.environ.get("SHOPFLOOR_ROLE", "operator")
 
 
+def write_audit(tool: str, arguments: dict, outcome: str) -> None:
+    """Write one row to audit_log: who called which tool with which inputs, and how it ended."""
+    username, role = current_user()
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO audit_log (username, role, tool, arguments, outcome) VALUES (%s, %s, %s, %s, %s)",
+            (username, role, tool, Jsonb(arguments), outcome),
+        )
+
+
+def audited(func):
+    """Decorator: write an audit_log row for every call of a tool (ok / error / denied)."""
+    signature = inspect.signature(func)
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        arguments = dict(signature.bind(*args, **kwargs).arguments)  # {"machine_id": "CNC-03", ...}
+        try:
+            result = func(*args, **kwargs)
+        except Exception:
+            write_audit(func.__name__, arguments, "error")
+            raise
+        outcome = "ok"
+        if isinstance(result, dict) and "error" in result:
+            outcome = "denied" if result["error"].startswith("Permission denied") else "error"
+        write_audit(func.__name__, arguments, outcome)
+        return result
+
+    return wrapper
+
+
 mcp = MCPServer("shopfloor")
 
 
 @mcp.tool()
+@audited
 def list_machines(
     status: Literal["running", "warning", "down", "maintenance"] | None = None,
 ) -> list[dict]:
@@ -39,6 +74,7 @@ def list_machines(
 
 
 @mcp.tool()
+@audited
 def get_machine_status(machine_id: str) -> dict:
     """Get the current status of one machine.
 
@@ -63,6 +99,7 @@ def get_machine_status(machine_id: str) -> dict:
 
 
 @mcp.tool()
+@audited
 def list_open_tickets(machine_id: str | None = None) -> list[dict]:
     """List maintenance tickets that are not closed, most urgent first.
 
@@ -92,6 +129,7 @@ def list_open_tickets(machine_id: str | None = None) -> list[dict]:
 
 
 @mcp.tool()
+@audited
 def check_spare_part(machine_id: str) -> dict:
     """Check which spare parts fit a machine and whether they are in stock.
 
@@ -116,6 +154,7 @@ def check_spare_part(machine_id: str) -> dict:
 
 
 @mcp.tool()
+@audited
 def create_ticket(machine_id: str, title: str, priority: Literal["low", "medium", "high"]) -> dict:
     """Create a new maintenance ticket for a machine.
 

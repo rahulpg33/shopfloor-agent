@@ -1,14 +1,16 @@
 """Web API for the shopfloor agent."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 import jwt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel, Field
 
 from shopfloor_agent.agent import run_agent
+from shopfloor_agent.db import get_connection
 from shopfloor_agent.mcp_server import list_machines
 from shopfloor_agent.security import authenticate, create_access_token, decode_access_token
 
@@ -40,6 +42,13 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def require_technician(user: CurrentUser) -> User:
+    """Second guard: logged in AND technician, otherwise 403."""
+    if user.role != "technician":
+        raise HTTPException(status_code=403, detail="Only technicians may read the audit log.")
+    return user
+
+
 class Health(BaseModel):
     status: str
 
@@ -65,6 +74,16 @@ class AskResponse(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
+
+
+class AuditEntry(BaseModel):
+    id: int
+    username: str
+    role: str
+    tool: str
+    arguments: dict
+    outcome: str
+    created_at: datetime
 
 
 @app.get("/health", response_model=Health)
@@ -105,3 +124,15 @@ async def ask(request: AskRequest, user: CurrentUser) -> dict:
         return await run_agent(request.question, user.username, user.role)
     except GraphRecursionError as exc:
         raise HTTPException(status_code=504, detail="The agent needed too many steps and was stopped.") from exc
+
+
+@app.get("/audit", response_model=list[AuditEntry])
+def read_audit(
+    user: Annotated[User, Depends(require_technician)], limit: Annotated[int, Query(ge=1, le=200)] = 20
+) -> list[dict]:
+    """Newest audit log entries first (technicians only)."""
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT id, username, role, tool, arguments, outcome, created_at FROM audit_log ORDER BY id DESC LIMIT %s",
+            (limit,),
+        ).fetchall()
