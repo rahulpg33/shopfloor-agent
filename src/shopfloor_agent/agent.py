@@ -11,7 +11,7 @@ from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, MessagesState, StateGraph
 from mcp import Client
 
-from shopfloor_agent.mcp_client import SERVER, load_tools, run_tool
+from shopfloor_agent.mcp_client import SERVER, load_tools, run_tool, server_for
 
 load_dotenv()
 MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
@@ -55,10 +55,10 @@ def build_graph(client: Client, tools: list[dict]):
     return graph.compile()
 
 
-async def run_agent(question: str) -> dict:
-    """Answer one question with the agent. Returns the answer, the tools used and the time taken."""
-    async with Client(SERVER) as client:
-        agent = build_graph(client, await load_tools(client))
+async def run_agent(question: str, username: str = "local_dev", role: str = "operator") -> dict:
+    """Answer one question as one user. Returns the answer, the tools used and the time taken."""
+    async with Client(server_for(username, role)) as client:
+        agent = build_graph(client, await load_tools(client, role))
         start = time.perf_counter()
         result = await agent.ainvoke({"messages": [HumanMessage(question)]}, config={"recursion_limit": 10})
         seconds = time.perf_counter() - start

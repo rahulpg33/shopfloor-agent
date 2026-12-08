@@ -48,7 +48,8 @@ def test_ask_rejects_too_short_question():
 
 
 def test_ask_returns_agent_answer(monkeypatch):
-    async def fake_run_agent(question: str) -> dict:
+    async def fake_run_agent(question: str, username: str, role: str) -> dict:
+        assert (username, role) == ("test_tech", "technician")  # the API passed the logged-in user
         return {"answer": f"Fake answer to: {question}", "tools_used": ["list_machines"], "seconds": 0.1}
 
     monkeypatch.setattr(api, "run_agent", fake_run_agent)
@@ -63,7 +64,7 @@ def test_ask_returns_agent_answer(monkeypatch):
 
 
 def test_ask_agent_too_many_steps_gives_504(monkeypatch):
-    async def stuck_agent(question: str) -> dict:
+    async def stuck_agent(question: str, username: str, role: str) -> dict:
         raise GraphRecursionError("too many steps")
 
     monkeypatch.setattr(api, "run_agent", stuck_agent)

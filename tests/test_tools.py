@@ -58,14 +58,21 @@ def cleanup_tickets():
             conn.execute("DELETE FROM tickets WHERE id = %s", (ticket_id,))
 
 
-def test_create_ticket_success(cleanup_tickets):
+@pytest.fixture
+def as_technician(monkeypatch):
+    """Pretend the MCP server was started for technician 'test_tech'."""
+    monkeypatch.setenv("SHOPFLOOR_USER", "test_tech")
+    monkeypatch.setenv("SHOPFLOOR_ROLE", "technician")
+
+
+def test_create_ticket_success(cleanup_tickets, as_technician):
     ticket = create_ticket("cnv-04", "  Test: belt noise  ", "Low")["created"]
     cleanup_tickets.append(ticket["id"])
     assert ticket["machine_id"] == "CNV-04"
     assert ticket["title"] == "Test: belt noise"
     assert ticket["priority"] == "low"
     assert ticket["status"] == "open"
-    assert ticket["created_by"] == "mcp_agent"
+    assert ticket["created_by"] == "test_tech"
 
 
 @pytest.mark.parametrize(
@@ -76,7 +83,14 @@ def test_create_ticket_success(cleanup_tickets):
         ("XYZ-99", "Valid title", "low", "No machine"),
     ],
 )
-def test_create_ticket_rejects_invalid_input(machine_id, title, priority, expected_text):
+def test_create_ticket_rejects_invalid_input(machine_id, title, priority, expected_text, as_technician):
     result = create_ticket(machine_id, title, priority)
     assert "error" in result
     assert expected_text in result["error"]
+
+
+def test_create_ticket_denied_for_operator(monkeypatch):
+    monkeypatch.setenv("SHOPFLOOR_USER", "test_op")
+    monkeypatch.setenv("SHOPFLOOR_ROLE", "operator")
+    result = create_ticket("CNC-01", "Operator tries to create a ticket", "low")
+    assert result == {"error": "Permission denied: only technicians may create tickets."}

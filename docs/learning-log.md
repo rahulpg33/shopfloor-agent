@@ -566,6 +566,12 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **API keys**: one long-lived key per program; no expiry or roles built in.
 - **OAuth2/OpenID Connect provider (Keycloak, Entra ID, Auth0)**: central company login; what a real factory would use.
 
+**Access control**
+- ✅ **Role → allowed tools mapping + server-side check**: simple RBAC for 2 roles.
+- **Prompt-only rules**: not security; models can be talked out of them.
+- **Policy engine (OPA, Casbin)**: rules outside the code; for many roles and rules.
+- **MCP OAuth (Streamable HTTP)**: official MCP auth when the server is a network service.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -1000,6 +1006,36 @@ audit log; `created_by` becomes the real logged-in user.
 - Claude did the file edits on request (api.py reorganised: duplicate `OAuth2PasswordRequestForm` import and a mid-file
   `import jwt` removed, docstring restored).
 
+### 5.4 Role-based tools: two locks (8 Dec 2026)
+
+- **Lock 1 (client):** `ROLE_TOOLS` in `mcp_client.py`: operators get the 4 read tools, technicians also `create_ticket`;
+  `load_tools(client, role)` filters the list, so an operator's model never sees `create_ticket`. Unknown role → no tools
+  (**fail closed**).
+- **Lock 2 (server, the real security):** `current_user()` in `mcp_server.py` reads `SHOPFLOOR_USER` / `SHOPFLOOR_ROLE`;
+  `create_ticket` refuses non-technicians first ("Permission denied: only technicians may create tickets.").
+  **Never trust the client, enforce on the server.**
+- **Identity path:** JWT → `get_current_user` → `run_agent(question, username, role)` → `server_for()` puts the identity into
+  the **environment of the MCP server process** (`{**os.environ, ...}` so DB settings stay) → `current_user()`.
+  The model never touches it; `created_by` is now the real username (no more `"mcp_agent"`).
+- **Least privilege:** no identity set → `anonymous` / `operator`; local scripts (`SERVER`) run as operator.
+- Alternatives considered: command-line args (visible in the process list), a tool argument (AI could fake it),
+  MCP OAuth over Streamable HTTP (right for a networked server), prompt-only rules (not security), policy engines (OPA/Casbin).
+- Tests: `as_technician` fixture (`monkeypatch.setenv`), `created_by == "test_tech"`, new `test_create_ticket_denied_for_operator`;
+  API fakes assert they received the logged-in user. **20 passed in 2.90 s** ✅. (Claude made the file edits on request.)
+- **End-to-end test (8 Dec 2026)** with `scripts/ask_as.py` (log in → `POST /ask` with `Authorization: Bearer <token>`;
+  appends results to `last-output.txt`), same question "Open a high priority ticket for CNC-01: coolant pump is very noisy.":
+
+| User | HTTP | Tools used | Result | Time |
+|---|---|---|---|---|
+| anna (operator) | 200 | `list_open_tickets` | No ticket ✅ (her agent never had `create_ticket`, lock 1) | 42.8 s |
+| marco (technician) | 200 | `create_ticket` | Ticket **#9** created, answer says "by marco" ✅ | 50.3 s |
+
+- **Finding:** anna's answer gave the **wrong reason** ("the system does not support creating tickets"). The model can't know a tool was
+  hidden for her role, so it guesses the feature is missing. Better: tell the agent the user's role in the system prompt
+  ("operators cannot create tickets; ask a technician"). Noted for later.
+- Forgot marco's password: it **cannot be recovered** (only an argon2 hash is stored); reset it by re-running
+  `create_user.py` (upsert). That's how real systems work: reset, never "send the old password".
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1049,6 +1085,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| `[Errno 10048] … only one usage of each socket address` when starting uvicorn | An older uvicorn server was still running on port 8000 (another terminal) | Stop it with Ctrl+C in its terminal, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and `Stop-Process -Id <id>` | One port = one program; check for old servers first |
 | No CI run on GitHub (no dots in Actions) | Folders created in the wrong order: `workflows/.github/ci.yml` instead of `.github/workflows/ci.yml`; `git add` found nothing, so nothing was pushed | Moved the file to `.github/workflows/ci.yml` | GitHub only runs workflows from exactly `.github/workflows/`; check `git status` after `git add` |
 | Browser showed `{"detail": "Not Found"}` | Opened `http://127.0.0.1:8000` (path `/`), which has no endpoint | Use `/health` or `/docs`; read Uvicorn's log line (`"GET / HTTP/1.1" 404`) | 404 = server works, address unknown; paths are case-sensitive |
 | `ModuleNotFoundError: No module named 'shopfloor_agent.mcp_client'` | `mcp_client.py` was saved in `scripts/` instead of `src/shopfloor_agent/` | Moved the file into the package folder | `import shopfloor_agent.x` only finds files inside `src/shopfloor_agent/`; read the error's module path |
@@ -1124,6 +1161,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Fixture (pytest):** helper that prepares something for a test and cleans up afterwards.
 - **Flaky test:** a test that sometimes fails without a real bug (e.g. depends on changing data).
 - **Formatter:** a tool that rewrites code layout consistently (spaces, quotes, line breaks).
+- **Fail closed:** when unsure (unknown role), allow nothing.
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
@@ -1141,6 +1179,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Dependency (FastAPI `Depends`):** a function FastAPI runs before an endpoint, e.g. the login guard.
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Linter:** a tool that reads code and reports problems and bad habits without running it.
+- **Least privilege:** give every user or process only the rights it really needs.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
 - **MCP (Model Context Protocol):** open standard for connecting AI models to tools and data.
 - **npx:** runs a JavaScript tool without installing it permanently (comes with Node.js).
@@ -1153,6 +1192,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Pydantic model:** a class describing data with rules (types, min/max length); used for validation.
 - **Query parameter:** a value in the URL after `?`, e.g. `/machines?status=down`.
 - **Mock / fake:** a stand-in that replaces a slow or external part during a test.
+- **RBAC:** role-based access control: rights depend on the user's role.
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
@@ -1227,7 +1267,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
-| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1–5.3 done (8 Dec 2026) |
+| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1–5.4 done (8 Dec 2026) |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |

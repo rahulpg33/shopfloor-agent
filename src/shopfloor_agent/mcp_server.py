@@ -1,13 +1,17 @@
 """MCP server exposing factory tools for the shopfloor agent."""
 
+import os
 from typing import Literal
 
 from mcp.server import MCPServer
 
 from shopfloor_agent.db import get_connection
 
-# Who created tickets via MCP. In M5 this will come from the logged-in user (JWT), never from the AI.
-CREATED_BY = "mcp_agent"
+
+def current_user() -> tuple[str, str]:
+    """Who is using this server process (set by the API). If nobody is set: least privilege."""
+    return os.environ.get("SHOPFLOOR_USER", "anonymous"), os.environ.get("SHOPFLOOR_ROLE", "operator")
+
 
 mcp = MCPServer("shopfloor")
 
@@ -123,6 +127,10 @@ def create_ticket(machine_id: str, title: str, priority: Literal["low", "medium"
         title: Short description of the problem, 5 to 200 characters.
         priority: "low", "medium" or "high".
     """
+    username, role = current_user()
+    if role != "technician":
+        return {"error": "Permission denied: only technicians may create tickets."}
+
     cleaned_id = machine_id.strip().upper()
     cleaned_title = title.strip()
     cleaned_priority = priority.strip().lower()
@@ -141,7 +149,7 @@ def create_ticket(machine_id: str, title: str, priority: Literal["low", "medium"
             "INSERT INTO tickets (machine_id, title, priority, created_by) "
             "VALUES (%s, %s, %s, %s) "
             "RETURNING id, machine_id, title, priority, status, created_by, created_at",
-            (cleaned_id, cleaned_title, cleaned_priority, CREATED_BY),
+            (cleaned_id, cleaned_title, cleaned_priority, username),
         ).fetchone()
 
     ticket["created_at"] = ticket["created_at"].isoformat()

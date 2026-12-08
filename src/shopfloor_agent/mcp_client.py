@@ -3,12 +3,27 @@
 Why my own? langchain-mcp-adapters 0.3.2 requires mcp<2.0, but my server uses mcp 2.3.
 """
 
+import os
 import sys
 
 from mcp import Client, StdioServerParameters
 
-# How to start my MCP server: the project's Python running my server module.
-SERVER = StdioServerParameters(command=sys.executable, args=["-m", "shopfloor_agent.mcp_server"])
+# Which tools each role may see. Operators only read; technicians may also create tickets.
+READ_TOOLS = {"list_machines", "get_machine_status", "list_open_tickets", "check_spare_part"}
+ROLE_TOOLS = {
+    "operator": READ_TOOLS,
+    "technician": READ_TOOLS | {"create_ticket"},
+}
+
+
+def server_for(username: str, role: str) -> StdioServerParameters:
+    """How to start my MCP server for one user: the identity goes in as environment variables."""
+    env = {**os.environ, "SHOPFLOOR_USER": username, "SHOPFLOOR_ROLE": role}
+    return StdioServerParameters(command=sys.executable, args=["-m", "shopfloor_agent.mcp_server"], env=env)
+
+
+# Default for local scripts: least privilege (operator).
+SERVER = server_for("local_dev", "operator")
 
 
 def mcp_tool_to_llm_tool(tool) -> dict:
@@ -23,10 +38,11 @@ def mcp_tool_to_llm_tool(tool) -> dict:
     }
 
 
-async def load_tools(client: Client) -> list[dict]:
-    """Ask the MCP server for its tools and convert them for the model."""
+async def load_tools(client: Client, role: str = "operator") -> list[dict]:
+    """Ask the MCP server for its tools and keep only the ones this role may use."""
+    allowed = ROLE_TOOLS.get(role, set())  # unknown role -> no tools at all
     result = await client.list_tools()
-    return [mcp_tool_to_llm_tool(tool) for tool in result.tools]
+    return [mcp_tool_to_llm_tool(tool) for tool in result.tools if tool.name in allowed]
 
 
 async def run_tool(client: Client, name: str, arguments: dict) -> str:

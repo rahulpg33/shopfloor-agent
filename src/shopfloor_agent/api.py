@@ -102,6 +102,6 @@ def get_machines(
 async def ask(request: AskRequest, user: CurrentUser) -> dict:
     """Ask the maintenance agent a question in plain language (takes about 20-80 s on CPU)."""
     try:
-        return await run_agent(request.question)
+        return await run_agent(request.question, user.username, user.role)
     except GraphRecursionError as exc:
         raise HTTPException(status_code=504, detail="The agent needed too many steps and was stopped.") from exc
