@@ -27,12 +27,18 @@ Rules:
 7. Keep answers short: at most 5 sentences or bullet points."""
 
 
-def build_graph(client: Client, tools: list[dict]):
-    """Build the agent graph: model -> (tools -> model)* -> END."""
+def build_graph(client: Client, tools: list[dict], username: str = "local_dev", role: str = "operator"):
+    """Build the agent graph: model -> (tools -> model)* -> END, for one user."""
     llm = ChatOllama(model=MODEL, reasoning=False, temperature=0).bind_tools(tools)
+    user_note = (
+        f"\nThe current user is '{username}' with the role '{role}'. "
+        "Operators can only read information and cannot create tickets. "
+        "If an operator asks you to create a ticket, say that their role does not allow it "
+        "and that a technician can create it."
+    )
 
     async def call_model(state: MessagesState) -> dict:
-        response = await llm.ainvoke([SystemMessage(SYSTEM_PROMPT)] + state["messages"])
+        response = await llm.ainvoke([SystemMessage(SYSTEM_PROMPT + user_note)] + state["messages"])
         return {"messages": [response]}
 
     async def call_tools(state: MessagesState) -> dict:
@@ -58,7 +64,7 @@ def build_graph(client: Client, tools: list[dict]):
 async def run_agent(question: str, username: str = "local_dev", role: str = "operator") -> dict:
     """Answer one question as one user. Returns the answer, the tools used and the time taken."""
     async with Client(server_for(username, role)) as client:
-        agent = build_graph(client, await load_tools(client, role))
+        agent = build_graph(client, await load_tools(client, role), username, role)
         start = time.perf_counter()
         result = await agent.ainvoke({"messages": [HumanMessage(question)]}, config={"recursion_limit": 10})
         seconds = time.perf_counter() - start

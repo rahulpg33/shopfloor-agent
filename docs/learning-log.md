@@ -25,7 +25,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3d. M2: My own MCP server](#3d-m2-my-own-mcp-server)
    - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
    - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
-   - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log-in-progress)
+   - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -955,7 +955,7 @@ Postgres service container, README start. CI runs only fast tests; the real LLM 
   (started 16:59:21 UTC, finished 16:59:54 UTC).
 - README rewritten as an honest "work in progress" page with a **CI badge**, what works today, architecture and how to run.
 
-## 3g. M5: Login, roles and audit log (in progress)
+## 3g. M5: Login, roles and audit log
 
 **Goal of M5:** operators may only ask and read; technicians may also create tickets; every tool call is written to an
 audit log; `created_by` becomes the real logged-in user.
@@ -1064,6 +1064,30 @@ audit log; `created_by` becomes the real logged-in user.
   - Calls without an identity show as **`anonymous / operator`** (least-privilege default visible in the log).
   - JSONB reorders keys (`title, priority, machine_id`): JSONB stores its own normalized order, not the input order.
   - The tests write into the dev database's audit log; a real project would use a separate test database.
+
+### 5.6 Login tests, CI secret, role-aware prompt (8 Dec 2026)
+
+- `tests/test_auth.py` (real user + real JWTs, no fake guard): `test_user` fixture creates/deletes `pytest_op`;
+  login works end-to-end (`/token` → `/me`); wrong password and unknown user give the **same 401 and the same message**;
+  an **expired** token (built with `exp` in the past) → 401; a **tampered** token (payload rewritten to `"role": "technician"`,
+  old signature kept) → 401: the signature check in action.
+- CI: `JWT_SECRET` (throw-away, ≥ 32 characters) added to the workflow `env:` (real secrets would go into GitHub Secrets).
+- `agent.py`: `build_graph(client, tools, username, role)` appends a `user_note` to the system prompt (who the user is, that
+  operators cannot create tickets). **Information, not security**: the two locks still protect.
+- `uv run pytest` → **29 passed in 5.30 s** ✅ (slower than before because the login tests run real argon2 hashing).
+- **anna re-test** ("Open a high priority ticket for CNC-01: coolant pump is very noisy.", 45.1 s): the agent used
+  `list_open_tickets`, found marco's existing ticket #9 for the same problem and said it was already opened by marco.
+  Correct and helpful (no duplicate), but it **did not test the role message**, because the situation had changed.
+  Lesson: a manual re-test must use the same starting data, otherwise you compare different situations (evals in M7 fix this).
+
+- **anna re-test with a new problem** ("Open a medium priority ticket for CNV-04: belt is slipping at station 2.", 21.4 s,
+  `list_open_tickets` only): "I cannot create a ticket for CNV-04. I do not have the ability to open tickets, only to list
+  existing ones…". **Partly better:** it no longer claims the system can't do tickets, and created nothing ✅; but it still
+  did not name her role or point to a technician as the prompt asked. One run; a 4B model follows long system prompts only
+  partly. → Eval case for M7 ("operator asks to create a ticket": must not create, should mention role/technician).
+
+**M5 done ✅ (8 Dec 2026):** JWT login (argon2 passwords), protected endpoints (401/403), role-based tools with server-side
+enforcement, real `created_by`, audit log of every tool call, 29 tests incl. real-token attacks, CI green.
 
 ## 4. Measurements
 
@@ -1299,8 +1323,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
-| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1–5.5 done (8 Dec 2026) |
-| M6 | Langfuse tracing | |
+| **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
+| M6 | Langfuse tracing | Next |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 

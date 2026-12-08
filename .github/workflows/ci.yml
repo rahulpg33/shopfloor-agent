@@ -30,6 +30,7 @@ jobs:
       POSTGRES_USER: shopfloor
       POSTGRES_PASSWORD: ci_only_password
       POSTGRES_DB: shopfloor
+      JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789abcdef
 
     steps:
       - uses: actions/checkout@v6
