@@ -560,6 +560,12 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **SHA-256 / MD5**: never for passwords: built to be fast, which helps attackers.
 - **Encryption**: reversible with a key; wrong for passwords.
 
+**Logging users in**
+- ✅ **JWT (bearer token)**: stateless, carries user + role, expires; standard for APIs.
+- **Session cookies**: server remembers sessions; classic for websites, easy logout.
+- **API keys**: one long-lived key per program; no expiry or roles built in.
+- **OAuth2/OpenID Connect provider (Keycloak, Entra ID, Auth0)**: central company login; what a real factory would use.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -967,6 +973,33 @@ audit log; `created_by` becomes the real logged-in user.
   Fix: `uv run ruff format .` before committing (or VS Code setting "Files: Insert Final Newline").
 - CI workflow now also loads `03_users_audit.sql`.
 
+### 5.2 JWT login (7 Dec 2026)
+
+- **JWT** = `header.payload.signature`. The payload (`sub`, `role`, `iat`, `exp`) is only base64-encoded: **anyone can read it,
+  nobody can change it** without the secret key (the signature would no longer match). Stateless: the server stores no sessions.
+- Secret: `secrets.token_hex(32)` → 64 hex characters in `.env` as `JWT_SECRET` (never in the repo; `.env.example` has a placeholder).
+- `uv add python-multipart pyjwt` (already present via mcp; now official because my code uses them).
+- `security.py`: `authenticate()` (same `None` for wrong user and wrong password; **dummy hash check** for unknown users so
+  timing doesn't reveal which usernames exist), `create_access_token()` (HS256, 30 min), `decode_access_token()` with a fixed
+  algorithm list; `_secret()` refuses a missing or short key.
+- `api.py`: `POST /token` with `OAuth2PasswordRequestForm` (form data, OAuth2 password flow) → `{"access_token", "token_type": "bearer"}`;
+  wrong login → **401** with `WWW-Authenticate: Bearer`.
+- `scripts/try_login.py`: logs in (password via getpass) and decodes the payload to show what's inside.
+- Not verified from my side: the login output appears only in the terminal (no file, because of the password prompt);
+  the tests in 5.6 check login automatically.
+
+### 5.3 Protecting the endpoints (8 Dec 2026)
+
+- **Guard as a FastAPI dependency:** `OAuth2PasswordBearer(tokenUrl="token")` reads `Authorization: Bearer <token>`;
+  `get_current_user()` decodes it and returns `User(username, role)`, or **401** (`from None`: don't leak why a token failed).
+  Shortcut `CurrentUser = Annotated[User, Depends(get_current_user)]`; adding `user: CurrentUser` to an endpoint protects it.
+- Protected: `/machines`, `/ask`, new `/me`. Open: `/health`, `/token`.
+- **401** = who are you? (missing/invalid/expired token) · **403** = known, but not allowed (comes in 5.4).
+- Tests: `app.dependency_overrides[get_current_user]` replaces the guard with a fake technician in an `autouse` fixture;
+  `test_no_token_gives_401` clears the override to test the real guard. `uv run pytest` → **19 passed in 3.52 s** ✅.
+- Claude did the file edits on request (api.py reorganised: duplicate `OAuth2PasswordRequestForm` import and a mid-file
+  `import jwt` removed, docstring restored).
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1071,6 +1104,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Alias:** a short nickname for a table or column in a query (`tickets t`, `m.name AS machine`).
 - **async / await:** Python's way to wait for slow things (network, other programs) without freezing.
 - **Audit log:** a permanent record of who did what and when.
+- **Authentication vs authorization:** who are you (login) vs what may you do (role).
 - **Admin / elevated:** running with rights to change system settings (the blue "Yes" prompt).
 - **CASE WHEN:** SQL's if/else, e.g. turn quantity 0 into `'OUT OF STOCK'`.
 - **Bind mount:** a folder from my PC shown inside a container (my `db/init` SQL files).
@@ -1103,6 +1137,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Init script:** SQL that runs automatically on a database's first start.
 - **JOIN:** combines rows of two tables that match on a shared column (`tickets.machine_id = machines.id`).
 - **Integration test:** checks several parts together (here: tools + real database).
+- **JWT:** signed token `header.payload.signature`; readable by anyone, unforgeable without the secret key.
+- **Dependency (FastAPI `Depends`):** a function FastAPI runs before an endpoint, e.g. the login guard.
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Linter:** a tool that reads code and reports problems and bad habits without running it.
 - **Localhost / port:** my own computer / a numbered door on it (Ollama: 11434, PostgreSQL: 5432).
@@ -1132,6 +1168,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Tool call:** the model's request to run a tool (name + arguments); the model never runs it itself.
 - **Temperature:** randomness of the model's word choice; 0 = always the most likely word (repeatable).
 - **Unit test:** checks one small piece of code in isolation.
+- **Timing attack:** learning secrets by measuring how long the server takes to answer.
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
 - **Volume (named):** storage managed by Docker that survives container restarts.
@@ -1190,7 +1227,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M2** | My MCP server with 4 tools, tested with MCP Inspector | ✅ Done (2 Dec 2026) |
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
-| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1 done (7 Dec 2026) |
+| M5 | Login with roles (JWT), tool filtering, audit log | 🟡 In progress: 5.1–5.3 done (8 Dec 2026) |
 | M6 | Langfuse tracing | |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |

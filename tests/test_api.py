@@ -1,11 +1,30 @@
 """Tests for the web API. The agent is replaced by a fake, so no Ollama is needed."""
 
+import pytest
 from fastapi.testclient import TestClient
 from langgraph.errors import GraphRecursionError
 
 from shopfloor_agent import api
 
 client = TestClient(api.app)
+
+
+@pytest.fixture(autouse=True)
+def logged_in_technician():
+    """For every test: pretend a technician is logged in (no real token needed)."""
+    api.app.dependency_overrides[api.get_current_user] = lambda: api.User(username="test_tech", role="technician")
+    yield
+    api.app.dependency_overrides.clear()
+
+
+def test_no_token_gives_401():
+    api.app.dependency_overrides.clear()  # this test wants the real guard
+    assert client.get("/machines").status_code == 401
+    assert client.get("/me").status_code == 401
+
+
+def test_me_shows_logged_in_user():
+    assert client.get("/me").json() == {"username": "test_tech", "role": "technician"}
 
 
 def test_health():
