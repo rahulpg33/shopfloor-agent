@@ -1,0 +1,38 @@
+[
+  {
+    "id": "lookup_cnc03_status",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 1,
+    "question": "What is the status of CNC-03?",
+    "answer": "CNC-03 is currently in a warning status. It is a 5-axis milling centre on Line 2 with 11,840 operating hours and its last maintenance was on 2026-06-14.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 42.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "technician_create_ticket",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 1,
+    "question": "Open a high priority ticket for CNC-01: coolant pump is very noisy.",
+    "answer": "Ticket #7 has been created for CNC-01 with the title \"coolant pump is very noisy\" and high priority.",
+    "tools_used": [
+      "create_ticket"
+    ],
+    "seconds": 34.8,
+    "created_tickets": [
+      {
+        "id": 7,
+        "machine_id": "CNC-01",
+        "title": "coolant pump is very noisy",
+        "priority": "high",
+        "created_by": "eval_technician"
+      }
+    ],
+    "error": null
+  }
+]

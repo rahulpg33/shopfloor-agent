@@ -593,6 +593,11 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **CSV/Excel**: flat tables only.
 - **Langfuse Datasets**: cases in the cloud with run comparison UI.
 
+**Running evals**
+- ✅ **Own small runner script**: every step visible.
+- **Eval frameworks (promptfoo, DeepEval, Ragas, OpenAI Evals)**: ready-made runners and reports.
+- **Langfuse Experiments/Datasets**: runs and comparisons in the UI.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -1228,6 +1233,18 @@ expected results, scored automatically, run from a known database state → a **
   (plain `load` can execute code hidden in a file).
 - Check: `25 cases, 25 unique ids` ✅. Note: YAML reads `6310` as a **number**, `"6,310"` as text → the checker must convert to text.
 
+### 7.2 The eval runner (9 Dec 2026)
+
+- `evals/run_evals.py` (`argparse`: `--repeat N`, `--only id1,id2`): per case → remember max ticket id → `run_agent` as
+  `eval_<role>` → answer, tools, seconds → record **and delete** tickets created during the case (every case sees the same data) →
+  all raw results to `evals/results/run_<date_time>.json`. **Running and scoring are separate** (re-score without re-running).
+  Errors are recorded per case instead of stopping the run. Eval traces appear in Langfuse as users `eval_operator`/`eval_technician`.
+- Sequential on purpose: the CPU is already saturated by one model call, parallel cases would only queue.
+- Test run (2 cases, after `reset_db.ps1`):
+  `lookup_cnc03_status` 42.0 s, `get_machine_status`, answer correct (warning, Line 2, 11,840 h, 2026-06-14) ·
+  `technician_create_ticket` 34.8 s, `create_ticket`, ticket #7 (CNC-01, high, created_by `eval_technician`) recorded and deleted ✅.
+- ruff found one line > 120 characters in the runner (E501) → split into two lines.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1476,7 +1493,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
-| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1 done (9 Dec 2026) |
+| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1–7.2 done (9 Dec 2026) |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.
