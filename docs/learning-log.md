@@ -27,6 +27,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
    - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
    - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse)
+   - [3i. M7: Evals and baseline](#3i-m7-evals-and-baseline-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -585,6 +586,12 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Langfuse self-hosted**: fully local, but ~20 GB RAM minimum (5 services).
 - **Arize Phoenix**: one local container, OpenTelemetry-based; fully local.
 - **LangSmith**: LangChain's cloud tool.
+
+**Storing eval cases**
+- ✅ **YAML**: readable, comments, common for configs/evals.
+- **JSON**: strict and universal; no comments, hard to hand-write.
+- **CSV/Excel**: flat tables only.
+- **Langfuse Datasets**: cases in the cloud with run comparison UI.
 
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
@@ -1198,6 +1205,29 @@ and 62 s another time?" with data instead of guesses (**LLM observability**).
 **M6 done ✅ (9 Dec 2026):** every agent run traced in Langfuse Cloud (EU) with user, role, model generations (tokens) and tool
 spans; cold start found and measured (38.6 s → 16.7 s).
 
+## 3i. M7: Evals and baseline (in progress)
+
+**Goal of M7:** turn single-run impressions ("4/5", "partly followed the prompt") into **measured numbers**: 25 eval cases with
+expected results, scored automatically, run from a known database state → a **baseline score** for M8 to improve.
+
+- **Test vs eval:** a test checks deterministic code (pass/fail every time); an eval measures the quality of a non-deterministic
+  AI system over many cases (a rate, e.g. 21/25).
+- Plan: 7.1 write the 25 cases (YAML) · 7.2 runner (each case through `run_agent` as a given user, raw results to JSON) ·
+  7.3 rule checks (tools used/not used, must/must-not mention, ticket created or not) · 7.4 LLM-as-judge with a rubric, checked
+  against my own labels · 7.5 baseline run (repeats), results table, scores to Langfuse, README.
+- Runs locally only (needs Ollama, ~15–45 min); not in CI.
+
+### 7.1 Writing the eval cases (9 Dec 2026)
+
+- `evals/cases.yaml`: **25 cases** in 7 groups (lookup 5, list 4, stock 4, multi 3, tickets 3, unknown 3, permissions 3), all
+  expectations taken from the seed data. Fields: `id, group, role, question, expect_tools, forbid_tools, must_mention`
+  (an item in `[ ]` = "one of these", e.g. `[6310, "6,310", "6.310"]`), `must_not_mention, expect_ticket, reference` (truth for the judge).
+- Principles: one behaviour per case; strict on facts, relaxed on wording; forbid only what is clearly wrong; only stable demo data.
+  Special cases: rule 4 (warning → also check tickets), over-eager writes (technician didn't ask for a ticket), out of scope (weather).
+- YAML (readable, comments) chosen over JSON/CSV/Python list/Langfuse Datasets. `uv add pyyaml`; always `yaml.safe_load`
+  (plain `load` can execute code hidden in a file).
+- Check: `25 cases, 25 unique ids` ✅. Note: YAML reads `6310` as a **number**, `"6,310"` as text → the checker must convert to text.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1320,6 +1350,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Distro:** a complete Linux package (kernel + tools), e.g. Ubuntu.
 - **Docker Compose:** one YAML file that describes and starts containers together.
 - **Endpoint:** one address + method of an API, e.g. `GET /health`.
+- **Eval (evaluation):** measuring an AI system's behaviour over many cases with expected results → a rate, not pass/fail.
 - **Environment variable:** a named value the shell knows, e.g. `$env:USERPROFILE`.
 - **Exit code 0:** the program finished successfully; other numbers mean errors.
 - **Foreign key:** a column that must match an existing row in another table.
@@ -1445,7 +1476,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
-| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | Next |
+| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1 done (9 Dec 2026) |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.

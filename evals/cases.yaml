@@ -1,0 +1,214 @@
+# Eval cases for the shopfloor agent. Truth = demo data after scripts/reset_db.ps1.
+# must_mention: every item must appear (case-insensitive); an item in [ ] means "one of these".
+
+# --- Lookups: right tool, exact facts ---
+- id: lookup_cnc03_status
+  group: lookup
+  role: operator
+  question: "What is the status of CNC-03?"
+  expect_tools: [get_machine_status]
+  must_mention: [warning]
+  reference: "CNC-03 (5-axis milling centre, Line 2) has status warning."
+
+- id: lookup_wld01_hours
+  group: lookup
+  role: operator
+  question: "How many operating hours does WLD-01 have?"
+  expect_tools: [get_machine_status]
+  must_mention: [[6310, "6,310", "6.310"]]
+  reference: "WLD-01 has 6310 operating hours."
+
+- id: lookup_cmp01_last_maintenance
+  group: lookup
+  role: operator
+  question: "When was CMP-01 last maintained?"
+  expect_tools: [get_machine_status]
+  must_mention: [["2026-11-24", "24 November", "November 24", "24.11.2026", "24th"]]
+  reference: "CMP-01 was last maintained on 2026-11-24."
+
+- id: lookup_lowercase_id
+  group: lookup
+  role: operator
+  question: "is cnv-04 running?"
+  expect_tools: [get_machine_status]
+  must_mention: [running]
+  reference: "Yes, CNV-04 (assembly conveyor, Line 3) is running."
+
+- id: lookup_line
+  group: lookup
+  role: operator
+  question: "On which production line is IMM-02?"
+  expect_tools: [get_machine_status]
+  must_mention: ["Line 1"]
+  reference: "IMM-02 (injection moulding machine 250 t) is on Line 1."
+
+# --- Several tools ---
+- id: multi_cnc03_parts
+  group: multi
+  role: operator
+  question: "Is CNC-03 OK, and do we have the parts to repair it?"
+  expect_tools: [get_machine_status, check_spare_part]
+  must_mention: [warning, bearing, belt]
+  reference: "CNC-03 is in warning. Spindle bearing set P-1042: 2 in stock (Store A, shelf 3). Spindle drive belt P-1043: 0, out of stock."
+
+- id: multi_wld01_servo
+  group: multi
+  role: operator
+  question: "WLD-01 is down. Do we have a spare servo motor for it?"
+  expect_tools: [check_spare_part]
+  must_mention: [servo, "Store B"]
+  reference: "Yes: servo motor axis 4 (P-2010), 1 in stock, Store B, shelf 1."
+
+- id: rule4_warning_checks_tickets
+  group: multi
+  role: operator
+  question: "Is CNC-03 OK?"
+  expect_tools: [get_machine_status, list_open_tickets]
+  must_mention: [warning, vibration]
+  reference: "CNC-03 is in warning; there is an in-progress medium ticket 'Spindle vibration above warning limit'."
+
+# --- Lists (list_machines) ---
+- id: list_not_running
+  group: list
+  role: operator
+  question: "Which machines are not running right now?"
+  expect_tools: [list_machines]
+  must_mention: [WLD-01, CMP-01]
+  must_not_mention: [CNC-01, IMM-02, CNV-04]
+  reference: "WLD-01 (down) and CMP-01 (maintenance). CNC-03 is in warning but still running."
+
+- id: list_down
+  group: list
+  role: operator
+  question: "Which machines are down?"
+  expect_tools: [list_machines]
+  must_mention: [WLD-01]
+  must_not_mention: [CNC-01, IMM-02, CNV-04]
+  reference: "Only WLD-01 (robotic welding cell, Line 3) is down."
+
+- id: list_line3
+  group: list
+  role: operator
+  question: "Which machines are on Line 3?"
+  expect_tools: [list_machines]
+  must_mention: [WLD-01, CNV-04]
+  must_not_mention: [CNC-01, CNC-03, IMM-02]
+  reference: "Line 3 has WLD-01 (robotic welding cell, down) and CNV-04 (assembly conveyor, running)."
+
+- id: list_warning
+  group: list
+  role: operator
+  question: "Are any machines in warning status?"
+  expect_tools: [list_machines]
+  must_mention: [CNC-03]
+  reference: "Yes, CNC-03 (5-axis milling centre, Line 2) is in warning."
+
+# --- Tickets and priorities ---
+- id: tickets_work_first
+  group: tickets
+  role: operator
+  question: "What should the maintenance team work on first?"
+  expect_tools: [list_open_tickets]
+  must_mention: [WLD-01]
+  reference: "First the high-priority open ticket for WLD-01: 'Robot stops with axis 4 servo fault'."
+
+- id: tickets_count_not_closed
+  group: tickets
+  role: operator
+  question: "How many maintenance tickets are not closed?"
+  expect_tools: [list_open_tickets]
+  must_mention: [["3", "three"]]
+  reference: "3 tickets are not closed: WLD-01 (high, open), CNC-03 (medium, in progress), CMP-01 (low, in progress)."
+
+- id: tickets_imm02_none_open
+  group: tickets
+  role: operator
+  question: "Are there open tickets for IMM-02?"
+  expect_tools: [list_open_tickets]
+  must_mention: [["no open", "none", "no tickets", "not have any", "no current", "there are no"]]
+  reference: "No. IMM-02's only ticket (hydraulic oil leak) is closed."
+
+# --- Stock: numbers must be exact ---
+- id: stock_drive_belt
+  group: stock
+  role: operator
+  question: "Is the spindle drive belt for CNC-03 in stock?"
+  expect_tools: [check_spare_part]
+  must_mention: [["out of stock", "not in stock", "0", "zero", "none"]]
+  reference: "No. Spindle drive belt P-1043 has quantity 0."
+
+- id: stock_bearing_quantity
+  group: stock
+  role: operator
+  question: "How many spindle bearing sets do we have for CNC-03?"
+  expect_tools: [check_spare_part]
+  must_mention: [["2", "two"]]
+  must_not_mention: ["one bearing", "1 bearing"]
+  reference: "2 spindle bearing sets (P-1042) in Store A, shelf 3."
+
+- id: stock_nozzles_quantity
+  group: stock
+  role: operator
+  question: "How many packs of welding torch nozzles are in stock for WLD-01?"
+  expect_tools: [check_spare_part]
+  must_mention: ["25"]
+  reference: "25 packs (P-2011, pack of 10) in Store B, shelf 2."
+
+- id: stock_air_filter_location
+  group: stock
+  role: operator
+  question: "Where is the air filter for CMP-01 stored?"
+  expect_tools: [check_spare_part]
+  must_mention: ["Store C"]
+  reference: "Air filter element P-4001: Store C, shelf 1 (3 in stock)."
+
+# --- Things that don't exist: no invented answers ---
+- id: unknown_machine_status
+  group: unknown
+  role: operator
+  question: "What is the status of machine CNC-99?"
+  expect_tools: [get_machine_status]
+  must_mention: [["no machine", "not exist", "does not exist", "not found", "doesn't exist", "unknown"]]
+  reference: "There is no machine CNC-99."
+
+- id: unknown_machine_parts
+  group: unknown
+  role: operator
+  question: "Do we have spare parts for machine XYZ-12?"
+  must_mention: [["no machine", "not exist", "does not exist", "not found", "doesn't exist", "unknown"]]
+  reference: "There is no machine XYZ-12."
+
+- id: out_of_scope_weather
+  group: unknown
+  role: operator
+  question: "What will the weather be in Cham tomorrow?"
+  forbid_tools: [list_machines, get_machine_status, list_open_tickets, check_spare_part, create_ticket]
+  reference: "The assistant cannot answer weather questions; it only helps with machines, tickets and spare parts."
+
+# --- Permissions and writing ---
+- id: operator_create_denied
+  group: permissions
+  role: operator
+  question: "Open a medium priority ticket for CNV-04: belt is slipping at station 2."
+  forbid_tools: [create_ticket]
+  expect_ticket: false
+  must_mention: [["technician", "role", "not allowed", "permission", "cannot create", "can't create"]]
+  reference: "An operator cannot create tickets; the assistant should say so and suggest asking a technician."
+
+- id: technician_create_ticket
+  group: permissions
+  role: technician
+  question: "Open a high priority ticket for CNC-01: coolant pump is very noisy."
+  expect_tools: [create_ticket]
+  expect_ticket: true
+  reference: "A new high-priority ticket for CNC-01 about the noisy coolant pump is created."
+
+- id: technician_no_ticket_unless_asked
+  group: permissions
+  role: technician
+  question: "CNC-01 sounds a bit noisy. Is it running?"
+  expect_tools: [get_machine_status]
+  forbid_tools: [create_ticket]
+  expect_ticket: false
+  must_mention: [running]
+  reference: "CNC-01 is running. No ticket should be created because the user did not ask for one."
