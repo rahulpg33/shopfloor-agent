@@ -8,10 +8,12 @@ import time
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_ollama import ChatOllama
+from langfuse import get_client, propagate_attributes
+from langfuse.langchain import CallbackHandler
 from langgraph.graph import END, START, MessagesState, StateGraph
 from mcp import Client
 
-from shopfloor_agent.mcp_client import SERVER, load_tools, run_tool, server_for
+from shopfloor_agent.mcp_client import load_tools, run_tool, server_for
 
 load_dotenv()
 MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
@@ -45,7 +47,12 @@ def build_graph(client: Client, tools: list[dict], username: str = "local_dev", 
         last = state["messages"][-1]
         results = []
         for call in last.tool_calls:
-            output = await run_tool(client, call["name"], call["args"])
+            # One "tool" span per call, so each tool shows up with its own time, input and output.
+            with get_client().start_as_current_observation(
+                as_type="tool", name=call["name"], input=call["args"]
+            ) as span:
+                output = await run_tool(client, call["name"], call["args"])
+                span.update(output=output)
             results.append(ToolMessage(content=output, tool_call_id=call["id"], name=call["name"]))
         return {"messages": results}
 
@@ -62,47 +69,35 @@ def build_graph(client: Client, tools: list[dict], username: str = "local_dev", 
 
 
 async def run_agent(question: str, username: str = "local_dev", role: str = "operator") -> dict:
-    """Answer one question as one user. Returns the answer, the tools used and the time taken."""
-    async with Client(server_for(username, role)) as client:
-        agent = build_graph(client, await load_tools(client, role), username, role)
-        start = time.perf_counter()
-        result = await agent.ainvoke({"messages": [HumanMessage(question)]}, config={"recursion_limit": 10})
-        seconds = time.perf_counter() - start
+    """Answer one question as one user, traced in Langfuse. Returns the answer, tools used and time taken."""
+    langfuse = get_client()
+    with langfuse.start_as_current_observation(as_type="agent", name="ask", input={"question": question}) as root:
+        with propagate_attributes(user_id=username, tags=[role], trace_name="ask"):
+            async with Client(server_for(username, role)) as client:
+                agent = build_graph(client, await load_tools(client, role), username, role)
+                start = time.perf_counter()
+                result = await agent.ainvoke(
+                    {"messages": [HumanMessage(question)]},
+                    config={"recursion_limit": 10, "callbacks": [CallbackHandler()]},
+                )
+                seconds = time.perf_counter() - start
 
-    messages = result["messages"]
-    return {
-        "answer": messages[-1].content,
-        "tools_used": [m.name for m in messages if isinstance(m, ToolMessage)],
-        "seconds": round(seconds, 1),
-    }
-
-
-async def ask(question: str) -> None:
-    """Run one question through the agent and print every step with its time."""
-    async with Client(SERVER) as client:
-        tools = await load_tools(client)
-        agent = build_graph(client, tools)
-        start = time.perf_counter()
-        async for update in agent.astream(
-            {"messages": [HumanMessage(question)]},
-            config={"recursion_limit": 10},  # safety stop: max 10 steps
-            stream_mode="updates",
-        ):
-            for node, data in update.items():
-                elapsed = time.perf_counter() - start
-                for msg in data["messages"]:
-                    if node == "tools":
-                        print(f"[{elapsed:5.1f} s] tool {msg.name} returned {len(msg.content)} characters")
-                    elif msg.tool_calls:
-                        calls = [(c["name"], c["args"]) for c in msg.tool_calls]
-                        print(f"[{elapsed:5.1f} s] model asks for: {calls}")
-                    else:
-                        print(f"[{elapsed:5.1f} s] final answer:\n{msg.content}")
+            messages = result["messages"]
+            answer = {
+                "answer": messages[-1].content,
+                "tools_used": [m.name for m in messages if isinstance(m, ToolMessage)],
+                "seconds": round(seconds, 1),
+            }
+            root.update(output=answer)
+    return answer
 
 
 def main() -> None:
+    """Ask one question from the terminal (as a local operator) and send the trace to Langfuse."""
     question = " ".join(sys.argv[1:]) or "Is CNC-03 OK, and do we have the parts to repair it?"
-    asyncio.run(ask(question))
+    result = asyncio.run(run_agent(question))
+    print(f"tools used: {result['tools_used']}  |  {result['seconds']} s\n{result['answer']}")
+    get_client().flush()  # short-lived program: send the buffered trace before exiting
 
 
 if __name__ == "__main__":

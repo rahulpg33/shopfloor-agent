@@ -1119,6 +1119,72 @@ and 62 s another time?" with data instead of guesses (**LLM observability**).
 - `uv add langfuse` → 5.3.0. `get_client().auth_check()` → **`Langfuse auth ok: True`** ✅.
 - Mistake caught before commit: the real keys had also been pasted into `.env.example` (see Problems table) → placeholders + key rotation.
 
+### 6.2 Connecting the agent to Langfuse (9 Dec 2026)
+
+- (Code edits made by Claude in this lesson; back to the normal method afterwards: Rahul types, Claude explains and checks.)
+- Three layers: **root span** `as_type="agent", name="ask"` with `propagate_attributes(user_id=username, tags=[role])` and
+  `root.update(output=answer)`; **automatic** model/graph spans and generations (with tokens) via LangChain
+  `CallbackHandler()` in `config["callbacks"]`; **one `as_type="tool"` span per tool call** in `call_tools` (our own adapter is
+  invisible to LangChain callbacks).
+- `main()` now uses `run_agent` (traced) and calls `get_client().flush()` because the SDK sends traces in background batches
+  and a short program could exit first. The old `ask()` step printer was removed (the timeline replaces it).
+- Without Langfuse keys the SDK warns and disables tracing (no crash): tests/CI unaffected.
+- **First traced run failed in an instructive way:** Postgres was not running → both tools raised `ConnectionTimeout`, the audit
+  write in the `except` branch timed out too, total **590.0 s**. The agent answered honestly ("the system returned an error… try
+  again later") and invented nothing ✅. Lessons: check services first; consider a short DB `connect_timeout`.
+
+- **Second run (Docker running), first real trace in Langfuse:** terminal: `get_machine_status` + `check_spare_part`, **59.2 s**,
+  correct answer (warning; P-1042 in stock 2, P-1043 out of stock). Langfuse trace "ask": **1 m 00 s, 2k tokens,
+  user `local_dev`, tag `operator`**, input question and output answer stored.
+
+| Span | Time | Tokens |
+|---|---|---|
+| model → ChatOllama (decides on 2 tools) | **44.47 s** | 1,010 |
+| tools node (both MCP tools) | **0.19 s** (get_machine_status 0.14 s) | – |
+| model → ChatOllama (writes answer) | **14.56 s** | 1,363 |
+
+  - The model is ~99.7 % of the time; tools ~0.3 %.
+  - Open question: why is the first model call 3× slower than the second although it has fewer tokens? Guess: model load after
+    the Docker/Ollama restart (cold start). To check in 6.4 via the generation's details.
+  - Small quirk: my manual tool spans appear next to the LangGraph spans instead of inside the "tools" node (LangChain callbacks
+    and my own spans use separate parent tracking). Timing is still correct.
+  - The agent did not call `list_open_tickets` although CNC-03 is in warning (system-prompt rule 4 not followed). Eval case for M7.
+
+### 6.3 Reading traces in the Langfuse UI (9 Dec 2026)
+
+- UI tour: **Timeline** tab (spans as bars on a time axis), click a **ChatOllama** generation (exact messages the model saw + token
+  usage in/out), **Metadata** tab, **Users** page (traces and tokens per user), the **Tracing** list (incl. the failed 590 s run
+  with its error spans).
+- First attempt with `ask_as.py` failed before the agent ran: the API server was not running after the Docker restart.
+  Started uvicorn again → **marco** (technician), "Which machines are not running right now?" → HTTP 200, `list_machines` × 2,
+  **41.9 s**, correct (WLD-01 down, CMP-01 maintenance). A second user now appears in Langfuse.
+
+- **marco's trace in Timeline view** (Users → marco): trace **43.16 s, 3k tokens, user marco, tag technician**:
+  LangGraph run 41.85 s → model call 1 **32.82 s** (choose tools) → `list_machines` × 2 (e.g. **42 ms**) → model call 2 **8.53 s**
+  (answer). Trace 43.16 s vs graph 41.85 s: ~1.3 s outside the graph = starting the MCP server process and loading the tools
+  (happens on every `/ask`).
+- Pattern in both traces: the **first model call is much slower** than the second (44.5 vs 14.6 s; 32.8 vs 8.5 s). Both runs came
+  after a long pause → cold-start hypothesis (Ollama unloads a model after ~5 min idle). Measured in 6.4.
+
+### 6.4 Measuring the cold start (9 Dec 2026)
+
+- Experiment (change one thing, keep the rest): `ollama stop qwen3.5:4b` (cold), then the **same question twice in a row**
+  ("Which machines are not running right now?", `uv run python -m shopfloor_agent.agent`):
+
+| Run | Model state | Total | Tools | Answer |
+|---|---|---|---|---|
+| 1 | cold (just unloaded) | **38.6 s** | `list_machines` × 2 | WLD-01 down, CMP-01 maintenance ✅ |
+| 2 | warm (right after run 1) | **16.7 s** | `list_machines` × 2 | identical ✅ |
+
+- **Cold-start hypothesis confirmed:** same question, same tools, same answer, but run 1 took **+21.9 s (2.3×)**: loading the
+  3.3 GB model into RAM. (Per-call times not read for these two traces; the total difference is clear.)
+- Likely explains the open questions from M3/M4 (29.6 s vs 62.9 s for the same question): runs after > 5 min idle hit a cold start.
+  "Likely", because those older runs were not traced.
+- Langfuse Users page: `local_dev` 4 traces, `marco` 1 trace.
+
+- **Decision:** keep Ollama's default `keep_alive` (5 min) for now; options noted for later: 30 min (`ChatOllama(keep_alive="30m")`),
+  forever (`-1`), warm-up at API start, or `OLLAMA_KEEP_ALIVE` for the whole machine. Trade-off: speed vs ~3 GB RAM held.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1141,6 +1207,8 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
   ~1,600–2,100 input tokens per question because the 4 tool schemas are sent with every model call.
 
 - After system prompt + `list_machines` tool (3 Dec 2026, one run each): **5/5**, total 168.5 s vs 214.6 s before (−22 %).
+
+- Cold vs warm model (9 Dec 2026, same question twice, one run each): **38.6 s cold → 16.7 s warm** (cold start ≈ +22 s).
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -1168,6 +1236,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| Agent run took **590 s**, tools failed with `ConnectionTimeout: connection timeout expired` | PostgreSQL was not running (Docker not started after a break); every tool call and every audit write waited for the connection timeout | Start Docker Desktop, `docker compose up -d`, re-run | Check `docker compose ps` first; a short `connect_timeout` would make this fail in seconds instead of minutes |
 | Real Langfuse keys in `.env.example` (found before committing) | Keys were pasted into both `.env` and `.env.example` (same mistake as the DB password in M1) | Replaced them with `pk-lf-change_me` / `sk-lf-change_me`; **rotated** the keys in Langfuse because they had been displayed in a chat log | `.env.example` = placeholders only; check `git diff .env.example` before every commit; a key that was shown anywhere gets rotated |
 | `[Errno 10048] … only one usage of each socket address` when starting uvicorn | An older uvicorn server was still running on port 8000 (another terminal) | Stop it with Ctrl+C in its terminal, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and `Stop-Process -Id <id>` | One port = one program; check for old servers first |
 | No CI run on GitHub (no dots in Actions) | Folders created in the wrong order: `workflows/.github/ci.yml` instead of `.github/workflows/ci.yml`; `git add` found nothing, so nothing was pushed | Moved the file to `.github/workflows/ci.yml` | GitHub only runs workflows from exactly `.github/workflows/`; check `git status` after `git add` |
@@ -1247,6 +1316,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Flaky test:** a test that sometimes fails without a real bug (e.g. depends on changing data).
 - **Formatter:** a tool that rewrites code layout consistently (spaces, quotes, line breaks).
 - **Fail closed:** when unsure (unknown role), allow nothing.
+- **Cold start:** the first request after idle is slow because something (here the model) must be loaded first.
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
@@ -1343,6 +1413,9 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
   checked separately with evals, because it is slow and not deterministic.
 - **How do you make an AI agent accountable?** Every tool call is logged in the MCP server with the real user, role, inputs and
   outcome (ok/error/denied); the identity comes from the JWT, never from the model; reading the log needs the technician role (403 otherwise).
+- **How did you find out why your agent was sometimes 2× slower?** I traced every step with Langfuse and saw the first model call
+  was always the slow one after a pause. Hypothesis: cold start. Experiment: unload the model, ask the same question twice →
+  38.6 s vs 16.7 s. Confirmed, then decided how long to keep the model in RAM.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -1358,7 +1431,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
-| M6 | Langfuse tracing | 🟡 In progress: 6.1 done (9 Dec 2026) |
+| M6 | Langfuse tracing | 🟡 In progress: 6.1–6.4 done (9 Dec 2026) |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
