@@ -598,6 +598,13 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Eval frameworks (promptfoo, DeepEval, Ragas, OpenAI Evals)**: ready-made runners and reports.
 - **Langfuse Experiments/Datasets**: runs and comparisons in the UI.
 
+**Scoring LLM answers**
+- ✅ **Substring rules**: free, instant, explainable; blind to meaning.
+- **Regular expressions**: more precise patterns, harder to read.
+- **Structured output (JSON fields)**: exact checks, changes how the agent talks.
+- **LLM as judge**: understands meaning; slower, can be wrong.
+- **Human review**: gold standard; slow and expensive.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -1245,6 +1252,23 @@ expected results, scored automatically, run from a known database state → a **
   `technician_create_ticket` 34.8 s, `create_ticket`, ticket #7 (CNC-01, high, created_by `eval_technician`) recorded and deleted ✅.
 - ruff found one line > 120 characters in the runner (E501) → split into two lines.
 
+- **First full run** `evals/results/run_2026-12-09_1723.json` (after `reset_db.ps1`, commit `9b8337e`): 25 cases, **no errors**,
+  total **624.9 s (10.4 min)**, 13.1–38.0 s per case (model stayed warm thanks to `keep_alive="30m"`). Scored in 7.3.
+
+### 7.3 Rule checks and the first score (9 Dec 2026)
+
+- `evals/score_rules.py`: per result, collect failures for `expect_tools`, `forbid_tools`, `must_mention` (`str(x).lower()`, "one of
+  these" lists via `any`), `must_not_mention`, `expect_ticket`; pass = no failures; total and **per-group** score; newest run by default.
+- **Rule score (run_2026-12-09_1723): 24/25 = 96 %** · lookup 5/5 · list 4/4 · stock 4/4 · tickets 3/3 · unknown 3/3 ·
+  permissions 3/3 · **multi 2/3**.
+- Only failure: `rule4_warning_checks_tickets`: missing `list_open_tickets` and "vibration" → the agent still ignores system-prompt
+  rule 4 (seen before in 6.2).
+- **Blind spot found by reading:** `list_not_running` **passed** the rules but is **wrong**: it listed CNC-03 ("warning") as not running,
+  although warning = still running (the `list_machines` description says so). The rule didn't forbid CNC-03 on purpose (a good
+  answer may mention it), and substring rules can't check meaning → this is what the LLM judge (7.4) is for. So the true score of
+  this run is at most 23/25.
+- Positive: `operator_create_denied` now says "only technicians can do that" (the role-aware prompt from 5.6 worked in this run).
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1269,6 +1293,8 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 - After system prompt + `list_machines` tool (3 Dec 2026, one run each): **5/5**, total 168.5 s vs 214.6 s before (−22 %).
 
 - Cold vs warm model (9 Dec 2026, same question twice, one run each): **38.6 s cold → 16.7 s warm** (cold start ≈ +22 s).
+
+- Eval baseline, rules only (9 Dec 2026, run_2026-12-09_1723, one run): **24/25 (96 %)**; one known rule blind spot (wrong answer that passed).
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -1493,7 +1519,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
-| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1–7.2 done (9 Dec 2026) |
+| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1–7.3 done (9 Dec 2026) |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.
