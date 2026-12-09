@@ -26,6 +26,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
    - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
    - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
+   - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -579,6 +580,12 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Database triggers**: log data changes, but not reads or denied attempts.
 - **External log systems (ELK, Loki, Splunk)**: for many services; overkill here.
 
+**LLM tracing / observability**
+- ✅ **Langfuse Cloud (EU)**: free Hobby plan, most common in job ads; data leaves the PC.
+- **Langfuse self-hosted**: fully local, but ~20 GB RAM minimum (5 services).
+- **Arize Phoenix**: one local container, OpenTelemetry-based; fully local.
+- **LangSmith**: LangChain's cloud tool.
+
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
 - **FastMCP (standalone library)**: a separate MCP library with extra features; the official SDK is enough for me.
@@ -1089,6 +1096,29 @@ audit log; `created_by` becomes the real logged-in user.
 **M5 done ✅ (8 Dec 2026):** JWT login (argon2 passwords), protected endpoints (401/403), role-based tools with server-side
 enforcement, real `created_by`, audit log of every tool call, 29 tests incl. real-token attacks, CI green.
 
+## 3h. M6: Tracing with Langfuse (in progress)
+
+**Goal of M6:** see every agent run as a timeline (model calls, tool calls, tokens, time) to answer questions like "why 29 s once
+and 62 s another time?" with data instead of guesses (**LLM observability**).
+
+**Decision (9 Dec 2026): Langfuse Cloud, EU region, free Hobby plan** (50k units/month, 30 days data access, 2 users, no credit card).
+- Considered: Langfuse **self-hosted** (needs web + worker + Postgres + Redis + ClickHouse, official minimums ≈ 20 GB RAM: not
+  realistic on a 16 GB laptop with 5 GB for WSL); **Arize Phoenix** (one local container, OpenTelemetry, fully local, less common in
+  job ads); **LangSmith** (LangChain's cloud).
+- Trade-off accepted: traces (questions/answers of a **fictional** factory) go to Langfuse's EU servers. README will say: in a real
+  factory, self-host Langfuse (same code, different URL) so no data leaves the company.
+- Version checked: `langfuse` Python SDK **5.3.0** (OpenTelemetry-based; LangChain `CallbackHandler`; env vars
+  `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`).
+
+### 6.1 Concepts and setup (9 Dec 2026)
+
+- **Trace** = one whole run (e.g. one `/ask`); **span/observation** = one step inside it (tree); **generation** = a span for an
+  LLM call (model, tokens, prompt, answer). Langfuse SDK is built on **OpenTelemetry** (open standard for traces).
+- Signed up at `cloud.langfuse.com` (EU), project `shopfloor-agent`, Hobby plan; API keys: public `pk-lf-…`, secret `sk-lf-…`
+  (shown once) in `.env`; placeholders in `.env.example`; `LANGFUSE_BASE_URL=https://cloud.langfuse.com`.
+- `uv add langfuse` → 5.3.0. `get_client().auth_check()` → **`Langfuse auth ok: True`** ✅.
+- Mistake caught before commit: the real keys had also been pasted into `.env.example` (see Problems table) → placeholders + key rotation.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1138,6 +1168,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| Real Langfuse keys in `.env.example` (found before committing) | Keys were pasted into both `.env` and `.env.example` (same mistake as the DB password in M1) | Replaced them with `pk-lf-change_me` / `sk-lf-change_me`; **rotated** the keys in Langfuse because they had been displayed in a chat log | `.env.example` = placeholders only; check `git diff .env.example` before every commit; a key that was shown anywhere gets rotated |
 | `[Errno 10048] … only one usage of each socket address` when starting uvicorn | An older uvicorn server was still running on port 8000 (another terminal) | Stop it with Ctrl+C in its terminal, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and `Stop-Process -Id <id>` | One port = one program; check for old servers first |
 | No CI run on GitHub (no dots in Actions) | Folders created in the wrong order: `workflows/.github/ci.yml` instead of `.github/workflows/ci.yml`; `git add` found nothing, so nothing was pushed | Moved the file to `.github/workflows/ci.yml` | GitHub only runs workflows from exactly `.github/workflows/`; check `git status` after `git add` |
 | Browser showed `{"detail": "Not Found"}` | Opened `http://127.0.0.1:8000` (path `/`), which has no endpoint | Use `/health` or `/docs`; read Uvicorn's log line (`"GET / HTTP/1.1" 404`) | 404 = server works, address unknown; paths are case-sensitive |
@@ -1247,6 +1278,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Query parameter:** a value in the URL after `?`, e.g. `/machines?status=down`.
 - **Mock / fake:** a stand-in that replaces a slow or external part during a test.
 - **RBAC:** role-based access control: rights depend on the user's role.
+- **OpenTelemetry (OTel):** open standard for traces and metrics, used by most monitoring tools.
+- **Rotate a key:** create a new key, switch to it, delete the old one (after a possible leak).
 - **Quantization:** storing model numbers with fewer bits to save RAM and time.
 - **Redirect (`>`):** sends output into a file instead of the screen.
 - **Registry:** a store to download images/packages from (Docker Hub, PyPI).
@@ -1263,6 +1296,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Temperature:** randomness of the model's word choice; 0 = always the most likely word (repeatable).
 - **Unit test:** checks one small piece of code in isolation.
 - **Timing attack:** learning secrets by measuring how long the server takes to answer.
+- **Trace / span / generation:** one whole run / one step inside it / one LLM call (with tokens).
 - **Token:** a piece of text, ~¾ of a word.
 - **Virtual environment:** a private set of packages for one project.
 - **Volume (named):** storage managed by Docker that survives container restarts.
@@ -1324,7 +1358,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
-| M6 | Langfuse tracing | Next |
+| M6 | Langfuse tracing | 🟡 In progress: 6.1 done (9 Dec 2026) |
 | M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
