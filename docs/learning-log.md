@@ -26,7 +26,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3e. M3: The agent](#3e-m3-the-agent-langgraph--qwen-using-my-mcp-tools)
    - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
    - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
-   - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse-in-progress)
+   - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -1096,7 +1096,7 @@ audit log; `created_by` becomes the real logged-in user.
 **M5 done ✅ (8 Dec 2026):** JWT login (argon2 passwords), protected endpoints (401/403), role-based tools with server-side
 enforcement, real `created_by`, audit log of every tool call, 29 tests incl. real-token attacks, CI green.
 
-## 3h. M6: Tracing with Langfuse (in progress)
+## 3h. M6: Tracing with Langfuse
 
 **Goal of M6:** see every agent run as a timeline (model calls, tool calls, tokens, time) to answer questions like "why 29 s once
 and 62 s another time?" with data instead of guesses (**LLM observability**).
@@ -1184,6 +1184,19 @@ and 62 s another time?" with data instead of guesses (**LLM observability**).
 
 - **Decision:** keep Ollama's default `keep_alive` (5 min) for now; options noted for later: 30 min (`ChatOllama(keep_alive="30m")`),
   forever (`-1`), warm-up at API start, or `OLLAMA_KEEP_ALIVE` for the whole machine. Trade-off: speed vs ~3 GB RAM held.
+
+### 6.5 Closing M6 (9 Dec 2026)
+
+- CI green on commit `95964b7` **without** Langfuse keys: the SDK disables itself; all 29 tests pass.
+- README: status "milestone 6 of 8 done" and a **Tracing** bullet (incl. the cold-start finding and the Cloud-vs-self-host note).
+  First attempt didn't reach the commit (README edit not saved) → Claude made the README edit on request.
+
+- **Follow-up decision (9 Dec 2026):** `keep_alive="30m"` added to `ChatOllama` in `agent.py` (Claude edited on request): the model
+  stays in RAM for 30 min after the last request instead of 5. Trade-off: ~3 GB RAM stays in use during that time.
+  Not yet re-measured after a pause.
+
+**M6 done ✅ (9 Dec 2026):** every agent run traced in Langfuse Cloud (EU) with user, role, model generations (tokens) and tool
+spans; cold start found and measured (38.6 s → 16.7 s).
 
 ## 4. Measurements
 
@@ -1431,8 +1444,8 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M3** | First LangGraph agent using the MCP tools | ✅ Done (3 Dec 2026) |
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
-| M6 | Langfuse tracing | 🟡 In progress: 6.1–6.4 done (9 Dec 2026) |
-| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | |
+| **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
+| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | Next |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.

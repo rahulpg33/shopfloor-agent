@@ -6,7 +6,7 @@ Self-hosted maintenance agent for a production line: a local LLM (Ollama) answer
 by calling tools on a real PostgreSQL database through my own MCP server. Everything runs on one laptop, so no factory data
 leaves the machine.
 
-> **Status: work in progress (milestone 5 of 8 done).** Tracing, evals and the full README with measured results and a demo
+> **Status: work in progress (milestone 6 of 8 done).** Evals and the full README with measured results and a demo
 > are not built yet. See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
 
 ## What works today
@@ -21,6 +21,9 @@ leaves the machine.
   login, never from the model; every tool call is written to an audit log (ok / error / denied).
 - **Quality:** 29 pytest tests (tools against a real database, API with a fake agent, login with real tokens incl. expired and
   tampered tokens), ruff, GitHub Actions CI.
+- **Tracing:** every agent run is traced with Langfuse (user, role, each model call with tokens, each tool call with time).
+  Example finding: a cold model start made the same question take 38.6 s instead of 16.7 s (single runs).
+  The demo uses Langfuse Cloud (EU); in a real factory you would self-host Langfuse so no data leaves the company.
 
 ## Architecture
 

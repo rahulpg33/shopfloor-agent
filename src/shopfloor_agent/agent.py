@@ -31,7 +31,8 @@ Rules:
 
 def build_graph(client: Client, tools: list[dict], username: str = "local_dev", role: str = "operator"):
     """Build the agent graph: model -> (tools -> model)* -> END, for one user."""
-    llm = ChatOllama(model=MODEL, reasoning=False, temperature=0).bind_tools(tools)
+    # keep_alive="30m": keep the model in RAM for 30 min after the last request (default 5 min) to avoid cold starts.
+    llm = ChatOllama(model=MODEL, reasoning=False, temperature=0, keep_alive="30m").bind_tools(tools)
     user_note = (
         f"\nThe current user is '{username}' with the role '{role}'. "
         "Operators can only read information and cannot create tickets. "
