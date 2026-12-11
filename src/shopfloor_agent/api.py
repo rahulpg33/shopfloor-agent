@@ -59,6 +59,7 @@ class Machine(BaseModel):
     machine_type: str
     line: str
     status: str
+    is_running: bool
 
 
 class AskRequest(BaseModel):

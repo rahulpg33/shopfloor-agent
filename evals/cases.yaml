@@ -63,9 +63,9 @@
   group: multi
   role: operator
   question: "Is CNC-03 OK?"
-  expect_tools: [get_machine_status, list_open_tickets]
+  expect_tools: [get_machine_status]
   must_mention: [warning, vibration]
-  reference: "CNC-03 is in warning; there is an in-progress medium ticket 'Spindle vibration above warning limit'."
+  reference: "CNC-03 is in warning; it has an open (in-progress, medium) ticket 'Spindle vibration above warning limit'."
 
 # --- Lists (list_machines) ---
 - id: list_not_running

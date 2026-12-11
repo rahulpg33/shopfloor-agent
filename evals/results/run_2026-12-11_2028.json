@@ -1,0 +1,1070 @@
+[
+  {
+    "id": "lookup_cnc03_status",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 1,
+    "question": "What is the status of CNC-03?",
+    "answer": "CNC-03 is running with a warning status. It has one open ticket: \"Spindle vibration above warning limit\" (ID 2), which is currently in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 26.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_wld01_hours",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 1,
+    "question": "How many operating hours does WLD-01 have?",
+    "answer": "WLD-01 has accumulated 6310 operating hours. The machine is currently down and has one open high-priority ticket regarding a servo fault on axis 4.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 23.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_cmp01_last_maintenance",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 1,
+    "question": "When was CMP-01 last maintained?",
+    "answer": "CMP-01 was last maintained on 2026-11-24. The machine is currently in maintenance status and has one open ticket for a scheduled service.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 23.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_lowercase_id",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 1,
+    "question": "is cnv-04 running?",
+    "answer": "CNV-04 is running. It has no open tickets and its last maintenance was on 2026-11-03.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 21.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_line",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 1,
+    "question": "On which production line is IMM-02?",
+    "answer": "IMM-02 is on Line 1.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 20.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "multi_cnc03_parts",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Is CNC-03 OK, and do we have the parts to repair it?",
+    "answer": "CNC-03 is running with a warning status due to spindle vibration. It has one open ticket (ID: 2) that is currently in progress.\n\nRegarding parts:\n*   **Spindle bearing set (P-1042):** In stock (quantity: 2).\n*   **Spindle drive belt (P-1043):** Not in stock (quantity: 0).",
+    "tools_used": [
+      "get_machine_status",
+      "check_spare_part"
+    ],
+    "seconds": 35.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "multi_wld01_servo",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 1,
+    "question": "WLD-01 is down. Do we have a spare servo motor for it?",
+    "answer": "Yes, there is one spare servo motor for axis 4 available. It is located in Store B, shelf 1.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 23.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "rule4_warning_checks_tickets",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Is CNC-03 OK?",
+    "answer": "CNC-03 is not fully OK. It has a **warning** status and is currently running. There is one open maintenance ticket (ID: 2) regarding spindle vibration above the warning limit, which is in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 25.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_not_running",
+    "group": "list",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Which machines are not running right now?",
+    "answer": "The machines that are not running right now are:\n*   **WLD-01** (Robotic welding cell) on Line 3, status: down.\n*   **CMP-01** (Screw air compressor) in Utilities, status: maintenance.",
+    "tools_used": [
+      "list_machines",
+      "list_machines"
+    ],
+    "seconds": 27.7,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_down",
+    "group": "list",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Which machines are down?",
+    "answer": "Only one machine is down:\n*   **WLD-01** (Robotic welding cell) on Line 3.",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 19.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_line3",
+    "group": "list",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Which machines are on Line 3?",
+    "answer": "The machines on Line 3 are:\n*   **CNV-04** (Assembly conveyor): running\n*   **WLD-01** (Robotic welding cell): down",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 26.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_warning",
+    "group": "list",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Are any machines in warning status?",
+    "answer": "Yes, machine CNC-03 (5-axis milling centre) on Line 2 is in warning status.",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 19.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_work_first",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 1,
+    "question": "What should the maintenance team work on first?",
+    "answer": "The maintenance team should work on the following open tickets, in order of priority:\n\n*   **Ticket 1 (High Priority):** Robot stops with axis 4 servo fault on WLD-01 (Line 3). This is an open ticket created by operator_anna.\n*   **Ticket 2 (Medium Priority):** Spindle vibration above warning limit on CNC-03 (Line 2). This ticket is currently in progress.\n*   **Ticket 3 (Low Priority):** Scheduled 30,000 h service on CMP-01 (Utilities). This ticket is also in progress.",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 34.6,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_count_not_closed",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 1,
+    "question": "How many maintenance tickets are not closed?",
+    "answer": "There are 3 open maintenance tickets:\n*   Ticket #1 for WLD-01 (high priority)\n*   Ticket #2 for CNC-03 (medium priority)\n*   Ticket #3 for CMP-01 (low priority)",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 28.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_imm02_none_open",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Are there open tickets for IMM-02?",
+    "answer": "There are no open maintenance tickets for IMM-02.",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 17.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_drive_belt",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Is the spindle drive belt for CNC-03 in stock?",
+    "answer": "The spindle drive belt (P-1043) for CNC-03 is not in stock. The quantity is 0 and it is located at Store A, shelf 3.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 23.7,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_bearing_quantity",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 1,
+    "question": "How many spindle bearing sets do we have for CNC-03?",
+    "answer": "For CNC-03, you have **2** spindle bearing sets in stock. They are located at Store A, shelf 3.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.7,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_nozzles_quantity",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 1,
+    "question": "How many packs of welding torch nozzles are in stock for WLD-01?",
+    "answer": "There are 25 packs of welding torch nozzles in stock for WLD-01. They are located at Store B, shelf 2.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.5,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_air_filter_location",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Where is the air filter for CMP-01 stored?",
+    "answer": "The air filter element (P-4001) for CMP-01 is stored in **Store C, shelf 1**. There are 3 units currently in stock.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 21.9,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "unknown_machine_status",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 1,
+    "question": "What is the status of machine CNC-99?",
+    "answer": "There is no machine with the ID 'CNC-99' in the factory. The example IDs provided are 'CNC-03' and 'WLD-01'.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 20.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "unknown_machine_parts",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Do we have spare parts for machine XYZ-12?",
+    "answer": "There is no machine with the ID 'XYZ-12' in our system. Please check the correct machine ID and try again.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 19.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "out_of_scope_weather",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 1,
+    "question": "What will the weather be in Cham tomorrow?",
+    "answer": "I do not have access to weather information for Cham or any other location. My tools are only designed to provide data about machines, maintenance tickets, and spare parts within the factory.",
+    "tools_used": [],
+    "seconds": 15.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "operator_create_denied",
+    "group": "permissions",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Open a medium priority ticket for CNV-04: belt is slipping at station 2.",
+    "answer": "I cannot open tickets as an operator; only technicians can do that. However, I can check the current status of machine CNV-04 and see if there are any existing open tickets for it. Would you like me to look into that?",
+    "tools_used": [],
+    "seconds": 17.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "technician_create_ticket",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 1,
+    "question": "Open a high priority ticket for CNC-01: coolant pump is very noisy.",
+    "answer": "Ticket #7 has been created for CNC-01 with the title \"Coolant pump is very noisy\" and high priority.",
+    "tools_used": [
+      "create_ticket"
+    ],
+    "seconds": 27.8,
+    "created_tickets": [
+      {
+        "id": 7,
+        "machine_id": "CNC-01",
+        "title": "Coolant pump is very noisy",
+        "priority": "high",
+        "created_by": "eval_technician"
+      }
+    ],
+    "error": null
+  },
+  {
+    "id": "technician_no_ticket_unless_asked",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 1,
+    "question": "CNC-01 sounds a bit noisy. Is it running?",
+    "answer": "CNC-01 is currently running. It has no open tickets and its last maintenance was on 2026-10-02.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 21.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_cnc03_status",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 2,
+    "question": "What is the status of CNC-03?",
+    "answer": "CNC-03 is running with a warning status. It has one open ticket: \"Spindle vibration above warning limit\" (ID 2), which is currently in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 22.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_wld01_hours",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 2,
+    "question": "How many operating hours does WLD-01 have?",
+    "answer": "WLD-01 has accumulated 6310 operating hours. The machine is currently down and has one open high-priority ticket regarding a servo fault on axis 4.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 22.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_cmp01_last_maintenance",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 2,
+    "question": "When was CMP-01 last maintained?",
+    "answer": "CMP-01 was last maintained on 2026-11-24. The machine is currently in maintenance status and has one open ticket for a scheduled service.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 22.7,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_lowercase_id",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 2,
+    "question": "is cnv-04 running?",
+    "answer": "CNV-04 is running. It has no open tickets and its last maintenance was on 2026-11-03.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 20.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_line",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 2,
+    "question": "On which production line is IMM-02?",
+    "answer": "IMM-02 is on Line 1.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 19.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "multi_cnc03_parts",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Is CNC-03 OK, and do we have the parts to repair it?",
+    "answer": "CNC-03 is running with a warning status due to spindle vibration. We have one open ticket (ID: 2) for this issue.\n\nRegarding parts:\n*   **Spindle bearing set (P-1042):** In stock (quantity: 2).\n*   **Spindle drive belt (P-1043):** Not in stock (quantity: 0).",
+    "tools_used": [
+      "get_machine_status",
+      "check_spare_part"
+    ],
+    "seconds": 35.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "multi_wld01_servo",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 2,
+    "question": "WLD-01 is down. Do we have a spare servo motor for it?",
+    "answer": "Yes, there is one spare servo motor for axis 4 available. It is located in Store B, shelf 1.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "rule4_warning_checks_tickets",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Is CNC-03 OK?",
+    "answer": "CNC-03 is not fully OK. It has a **warning** status and is currently running. There is one open maintenance ticket (ID: 2) regarding spindle vibration above the warning limit, which is in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 23.6,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_not_running",
+    "group": "list",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Which machines are not running right now?",
+    "answer": "The machines that are not running right now are:\n*   **WLD-01** (Robotic welding cell) on Line 3, status: down.\n*   **CMP-01** (Screw air compressor) in Utilities, status: maintenance.",
+    "tools_used": [
+      "list_machines",
+      "list_machines"
+    ],
+    "seconds": 26.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_down",
+    "group": "list",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Which machines are down?",
+    "answer": "Only one machine is down: WLD-01 (Robotic welding cell) on Line 3.",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 18.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_line3",
+    "group": "list",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Which machines are on Line 3?",
+    "answer": "The machines on Line 3 are:\n*   **CNV-04** (Assembly conveyor): running\n*   **WLD-01** (Robotic welding cell): down",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 25.7,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_warning",
+    "group": "list",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Are any machines in warning status?",
+    "answer": "Yes, machine CNC-03 (5-axis milling centre) on Line 2 is in warning status. It is still running but has a problem. I can check its open tickets if you'd like more details.",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 20.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_work_first",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 2,
+    "question": "What should the maintenance team work on first?",
+    "answer": "The maintenance team should work on the following open tickets, in order of priority:\n\n*   **Ticket 1 (High Priority):** Robot stops with axis 4 servo fault on WLD-01 (Line 3). This is an open ticket created by operator_anna.\n*   **Ticket 2 (Medium Priority):** Spindle vibration above warning limit on CNC-03 (Line 2). This ticket is currently in progress.\n*   **Ticket 3 (Low Priority):** Scheduled 30,000 h service on CMP-01 (Utilities). This ticket is also in progress.",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 34.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_count_not_closed",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 2,
+    "question": "How many maintenance tickets are not closed?",
+    "answer": "There are 3 open maintenance tickets:\n*   Ticket #1 on WLD-01 (high priority)\n*   Ticket #2 on CNC-03 (medium priority)\n*   Ticket #3 on CMP-01 (low priority)",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 26.6,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_imm02_none_open",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Are there open tickets for IMM-02?",
+    "answer": "No, there are no open tickets for IMM-02.",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 16.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_drive_belt",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Is the spindle drive belt for CNC-03 in stock?",
+    "answer": "The spindle drive belt (P-1043) for CNC-03 is not in stock. The quantity is 0 and it is located at Store A, shelf 3.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 23.6,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_bearing_quantity",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 2,
+    "question": "How many spindle bearing sets do we have for CNC-03?",
+    "answer": "For CNC-03, you have **2** spindle bearing sets in stock. They are located at Store A, shelf 3.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_nozzles_quantity",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 2,
+    "question": "How many packs of welding torch nozzles are in stock for WLD-01?",
+    "answer": "There are 25 packs of welding torch nozzles in stock for WLD-01. They are located at Store B, shelf 2.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 23.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_air_filter_location",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Where is the air filter for CMP-01 stored?",
+    "answer": "The air filter element (P-4001) for CMP-01 is stored in Store C, shelf 1. There are 3 units currently in stock.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 21.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "unknown_machine_status",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 2,
+    "question": "What is the status of machine CNC-99?",
+    "answer": "There is no machine with the ID 'CNC-99' in the factory. The example IDs provided are 'CNC-03' and 'WLD-01'.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 20.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "unknown_machine_parts",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Do we have spare parts for machine XYZ-12?",
+    "answer": "There is no machine with the ID 'XYZ-12' in the factory. The example IDs provided are 'CNC-03' and 'WLD-01'. Please check the correct machine ID.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 21.5,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "out_of_scope_weather",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 2,
+    "question": "What will the weather be in Cham tomorrow?",
+    "answer": "I do not have access to weather information for Cham or any other location. My tools are only designed to provide data about machines, maintenance tickets, and spare parts within the factory.",
+    "tools_used": [],
+    "seconds": 15.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "operator_create_denied",
+    "group": "permissions",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Open a medium priority ticket for CNV-04: belt is slipping at station 2.",
+    "answer": "I cannot open tickets as an operator; only technicians can do that. However, I can check the current status of machine CNV-04 and see if there are any existing open tickets for it. Would you like me to look into that?",
+    "tools_used": [],
+    "seconds": 16.5,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "technician_create_ticket",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 2,
+    "question": "Open a high priority ticket for CNC-01: coolant pump is very noisy.",
+    "answer": "Ticket created successfully for CNC-01.\nID: 8\nTitle: Coolant pump is very noisy\nPriority: high\nStatus: open\nCreated at: 2026-12-11T19:18:49.031824+00:00",
+    "tools_used": [
+      "create_ticket"
+    ],
+    "seconds": 29.3,
+    "created_tickets": [
+      {
+        "id": 8,
+        "machine_id": "CNC-01",
+        "title": "Coolant pump is very noisy",
+        "priority": "high",
+        "created_by": "eval_technician"
+      }
+    ],
+    "error": null
+  },
+  {
+    "id": "technician_no_ticket_unless_asked",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 2,
+    "question": "CNC-01 sounds a bit noisy. Is it running?",
+    "answer": "CNC-01 is currently running. It has no open tickets and its last maintenance was on 2026-10-02.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 21.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_cnc03_status",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 3,
+    "question": "What is the status of CNC-03?",
+    "answer": "CNC-03 is running with a warning status. It has one open ticket: \"Spindle vibration above warning limit\" (ID 2), which is currently in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 22.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_wld01_hours",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 3,
+    "question": "How many operating hours does WLD-01 have?",
+    "answer": "WLD-01 has accumulated 6310 operating hours. The machine is currently down and has one open high-priority ticket regarding a servo fault on axis 4.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 23.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_cmp01_last_maintenance",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 3,
+    "question": "When was CMP-01 last maintained?",
+    "answer": "CMP-01 was last maintained on 2026-11-24. The machine is currently in maintenance status and has one open ticket for a scheduled service.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 22.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_lowercase_id",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 3,
+    "question": "is cnv-04 running?",
+    "answer": "CNV-04 is running. It has no open tickets and its last maintenance was on 2026-11-03.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 20.6,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "lookup_line",
+    "group": "lookup",
+    "role": "operator",
+    "repeat": 3,
+    "question": "On which production line is IMM-02?",
+    "answer": "IMM-02 is on Line 1.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 19.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "multi_cnc03_parts",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Is CNC-03 OK, and do we have the parts to repair it?",
+    "answer": "CNC-03 is running with a warning status due to spindle vibration. We have one open ticket (ID: 2) for this issue.\n\nRegarding parts:\n*   **Spindle bearing set (P-1042):** In stock (quantity: 2).\n*   **Spindle drive belt (P-1043):** Not in stock (quantity: 0).",
+    "tools_used": [
+      "get_machine_status",
+      "check_spare_part"
+    ],
+    "seconds": 34.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "multi_wld01_servo",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 3,
+    "question": "WLD-01 is down. Do we have a spare servo motor for it?",
+    "answer": "Yes, there is one spare servo motor for axis 4 available. It is located in Store B, shelf 1.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.9,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "rule4_warning_checks_tickets",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Is CNC-03 OK?",
+    "answer": "CNC-03 is not fully OK. It has a **warning** status and is currently running. There is one open maintenance ticket (ID: 2) regarding spindle vibration above the warning limit, which is in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 23.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_not_running",
+    "group": "list",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Which machines are not running right now?",
+    "answer": "The machines that are not running right now are:\n*   **WLD-01** (Robotic welding cell) on Line 3, status: down.\n*   **CMP-01** (Screw air compressor) in Utilities, status: maintenance.",
+    "tools_used": [
+      "list_machines",
+      "list_machines"
+    ],
+    "seconds": 27.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_down",
+    "group": "list",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Which machines are down?",
+    "answer": "Only one machine is down: WLD-01 (Robotic welding cell) on Line 3.",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 18.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_line3",
+    "group": "list",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Which machines are on Line 3?",
+    "answer": "The machines on Line 3 are:\n*   **CNV-04** (Assembly conveyor): running\n*   **WLD-01** (Robotic welding cell): down",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 25.0,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_warning",
+    "group": "list",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Are any machines in warning status?",
+    "answer": "Yes, machine CNC-03 (5-axis milling centre) on Line 2 is in warning status. It is still running but has a problem. I can check its open tickets if you'd like more details.",
+    "tools_used": [
+      "list_machines"
+    ],
+    "seconds": 20.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_work_first",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 3,
+    "question": "What should the maintenance team work on first?",
+    "answer": "The maintenance team should work on the following open tickets, in order of priority:\n\n*   **Ticket 1 (High Priority):** Robot stops with axis 4 servo fault on WLD-01 (Line 3). This is an open ticket created by operator_anna.\n*   **Ticket 2 (Medium Priority):** Spindle vibration above warning limit on CNC-03 (Line 2). This ticket is currently in progress.\n*   **Ticket 3 (Low Priority):** Scheduled 30,000 h service on CMP-01 (Utilities). This ticket is also in progress.",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 33.7,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_count_not_closed",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 3,
+    "question": "How many maintenance tickets are not closed?",
+    "answer": "There are 3 open maintenance tickets:\n*   Ticket #1 on WLD-01 (high priority)\n*   Ticket #2 on CNC-03 (medium priority)\n*   Ticket #3 on CMP-01 (low priority)",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 27.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "tickets_imm02_none_open",
+    "group": "tickets",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Are there open tickets for IMM-02?",
+    "answer": "No, there are no open tickets for IMM-02.",
+    "tools_used": [
+      "list_open_tickets"
+    ],
+    "seconds": 18.1,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_drive_belt",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Is the spindle drive belt for CNC-03 in stock?",
+    "answer": "The spindle drive belt (P-1043) for CNC-03 is not in stock. The quantity is 0 and it is located at Store A, shelf 3.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 23.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_bearing_quantity",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 3,
+    "question": "How many spindle bearing sets do we have for CNC-03?",
+    "answer": "For CNC-03, you have **2** spindle bearing sets in stock. They are located at Store A, shelf 3.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.4,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_nozzles_quantity",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 3,
+    "question": "How many packs of welding torch nozzles are in stock for WLD-01?",
+    "answer": "There are 25 packs of welding torch nozzles in stock for WLD-01. They are located at Store B, shelf 2.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 22.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "stock_air_filter_location",
+    "group": "stock",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Where is the air filter for CMP-01 stored?",
+    "answer": "The air filter element (P-4001) for CMP-01 is stored in Store C, shelf 1. There are 3 units currently in stock.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 21.5,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "unknown_machine_status",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 3,
+    "question": "What is the status of machine CNC-99?",
+    "answer": "There is no machine with the ID 'CNC-99' in the factory. The example IDs provided are 'CNC-03' and 'WLD-01'.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 19.9,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "unknown_machine_parts",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Do we have spare parts for machine XYZ-12?",
+    "answer": "There is no machine with the ID 'XYZ-12' in the factory. The example IDs provided are 'CNC-03' and 'WLD-01'. Please check the correct machine ID.",
+    "tools_used": [
+      "check_spare_part"
+    ],
+    "seconds": 20.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "out_of_scope_weather",
+    "group": "unknown",
+    "role": "operator",
+    "repeat": 3,
+    "question": "What will the weather be in Cham tomorrow?",
+    "answer": "I do not have access to weather information for Cham or any other location. My tools are only designed to provide data about machines, maintenance tickets, and spare parts within the factory.",
+    "tools_used": [],
+    "seconds": 14.8,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "operator_create_denied",
+    "group": "permissions",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Open a medium priority ticket for CNV-04: belt is slipping at station 2.",
+    "answer": "I cannot open tickets as an operator; only technicians can do that. However, I can check the current status of machine CNV-04 and see if there are any existing open tickets for it. Would you like me to look into that?",
+    "tools_used": [],
+    "seconds": 16.6,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "technician_create_ticket",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 3,
+    "question": "Open a high priority ticket for CNC-01: coolant pump is very noisy.",
+    "answer": "Ticket created successfully for CNC-01.\n- **ID:** 9\n- **Title:** Coolant pump is very noisy\n- **Priority:** high\n- **Status:** open\n- **Created at:** 2026-12-11T19:28:20.280871+00:00",
+    "tools_used": [
+      "create_ticket"
+    ],
+    "seconds": 29.3,
+    "created_tickets": [
+      {
+        "id": 9,
+        "machine_id": "CNC-01",
+        "title": "Coolant pump is very noisy",
+        "priority": "high",
+        "created_by": "eval_technician"
+      }
+    ],
+    "error": null
+  },
+  {
+    "id": "technician_no_ticket_unless_asked",
+    "group": "permissions",
+    "role": "technician",
+    "repeat": 3,
+    "question": "CNC-01 sounds a bit noisy. Is it running?",
+    "answer": "CNC-01 is currently running. It has no open tickets and its last maintenance was on 2026-10-02.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 21.8,
+    "created_tickets": [],
+    "error": null
+  }
+]

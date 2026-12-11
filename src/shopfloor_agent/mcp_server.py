@@ -61,14 +61,15 @@ def list_machines(
     for example "which machines are down?". Status meanings:
     running = normal operation; warning = still running but with a problem;
     down = stopped because of a fault; maintenance = stopped for planned service.
+    Each machine also has is_running (true for running and warning, false for down and maintenance).
 
     Args:
         status: Optional filter, one of "running", "warning", "down", "maintenance".
     """
     with get_connection() as conn:
         return conn.execute(
-            "SELECT id, name, machine_type, line, status FROM machines "
-            "WHERE (%(status)s::text IS NULL OR status = %(status)s) ORDER BY id",
+            "SELECT id, name, machine_type, line, status, status IN ('running', 'warning') AS is_running "
+            "FROM machines WHERE (%(status)s::text IS NULL OR status = %(status)s) ORDER BY id",
             {"status": status},
         ).fetchall()
 
@@ -79,22 +80,29 @@ def get_machine_status(machine_id: str) -> dict:
     """Get the current status of one machine.
 
     Use this when the user asks how a machine is doing, whether it is running,
-    or about its operating hours or last maintenance date.
+    or about its operating hours or last maintenance date. The result also lists the
+    machine's open tickets, so mention them when the machine has a problem.
 
     Args:
         machine_id: The machine ID, for example "CNC-03" or "WLD-01".
     """
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id, name, machine_type, line, status, operating_hours, last_maintenance "
+            "SELECT id, name, machine_type, line, status, status IN ('running', 'warning') AS is_running, "
+            "operating_hours, last_maintenance "
             "FROM machines WHERE id = %s",
             (machine_id.strip().upper(),),
         ).fetchone()
+        open_tickets = conn.execute(
+            "SELECT id, title, priority, status FROM tickets WHERE machine_id = %s AND status <> 'closed' ORDER BY id",
+            (machine_id.strip().upper(),),
+        ).fetchall()
 
     if row is None:
         return {"error": f"No machine with ID '{machine_id}'. Example IDs: CNC-03, WLD-01."}
 
     row["last_maintenance"] = row["last_maintenance"].isoformat() if row["last_maintenance"] else None
+    row["open_tickets"] = open_tickets
     return row
 
 

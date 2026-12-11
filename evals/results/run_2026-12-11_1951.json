@@ -1,0 +1,16 @@
+[
+  {
+    "id": "rule4_warning_checks_tickets",
+    "group": "multi",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Is CNC-03 OK?",
+    "answer": "CNC-03 is not OK. It has a **warning** status due to spindle vibration. There is one open maintenance ticket (ID: 2) regarding this issue, which is currently in progress.",
+    "tools_used": [
+      "get_machine_status"
+    ],
+    "seconds": 39.2,
+    "created_tickets": [],
+    "error": null
+  }
+]

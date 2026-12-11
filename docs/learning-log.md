@@ -28,6 +28,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
    - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse)
    - [3i. M7: Evals and baseline](#3i-m7-evals-and-baseline)
+   - [3j. M8: Improve, measure, present](#3j-m8-improve-measure-present-in-progress)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -1346,6 +1347,61 @@ expected results, scored automatically, run from a known database state → a **
 **M7 done ✅ (11 Dec 2026):** 25 eval cases, runner with repeats, rule scoring, LLM judge measured against reference labels
 (7/9, used as review aid), stable baseline 72/75 rules / 71/75 reviewed.
 
+## 3j. M8: Improve, measure, present (in progress)
+
+**Goal of M8:** fix the two weaknesses found by the evals, re-measure with the same eval set (3 repeats, before/after table),
+then demo GIF, final README, CV bullets, LinkedIn post and interview questions.
+
+- Weakness 1 (systematic, 0/3): no open-ticket check for a machine in warning. Prompt rule 4 already existed and didn't work.
+  **Fix in the tool design:** `get_machine_status` also returns the machine's **open tickets**.
+- Weakness 2 (flaky, 2/3): "warning" counted as "not running". **Fix in the data:** `list_machines` returns a computed
+  `is_running` true/false, so the model doesn't have to interpret status words.
+- Principle from M3 again: fix the design (what the model gets) before asking the model to try harder (prompt).
+
+### 8.1 Fix 1: open tickets in `get_machine_status` (11 Dec 2026)
+
+- `get_machine_status` now also returns `open_tickets` (id, title, priority, status; second query on the same connection) and its
+  docstring says to mention them when the machine has a problem ("anticipate the next question"; costs ~50 tokens).
+- **Fair eval adjustment** (avoid moving the goalposts): `rule4_warning_checks_tickets` keeps its intent (`must_mention: vibration`),
+  only the implementation detail changes (`expect_tools: [get_machine_status]` instead of also `list_open_tickets`); reference updated
+  (facts only). **Baseline re-scored with the adjusted case: still 72/75**, rule 4 still 0/3 (old answers never mention the
+  ticket). Same ruler for before and after.
+- Edits made by Claude on request; ruff clean.
+
+- Checks: `uv run pytest` → **29 passed** (4.60 s) ✅. Smoke test (1 run, `run_2026-12-11_1951.json`): `rule4_warning_checks_tickets`
+  **PASS** in 39.2 s, only `get_machine_status`: "…**warning** status due to spindle vibration. There is one open maintenance ticket
+  (ID: 2)… in progress." One run only; real measurement in 8.3.
+
+### 8.2 Fix 2: `is_running` computed in SQL (11 Dec 2026)
+
+- `status IN ('running', 'warning') AS is_running` added to `list_machines` and `get_machine_status` (both tools agree); docstring
+  explains it; `is_running: bool` added to the API's `Machine` model (otherwise `response_model` silently drops it).
+- Rule of thumb: **if a decision can be made with a simple rule, make it in code, not in the model** (same idea as `in_stock` in 2.5).
+- Edits made by Claude on request; ruff clean.
+
+- Checks: `uv run pytest` → **29 passed** (4.72 s) ✅. Smoke test `list_not_running` × 3 (`run_2026-12-11_1957.json`): **3/3 correct**
+  (WLD-01 down, CMP-01 maintenance, CNC-03 not listed), `list_machines` × 2 each, 41.2 / 17.3 / 16.8 s (first run cold-ish).
+  Caveat: with the old 2/3 rate, 3/3 by luck had ~30 % probability, so this is encouraging, not proof.
+
+### 8.3 After-measurement: before/after (11 Dec 2026)
+
+- Same 25 cases, 3 repeats, `reset_db.ps1` first, same scoring → `evals/results/run_2026-12-11_2028.json`: 75 results, 0 errors, 28.7 min.
+
+| Metric | Before (run_2026-12-11_1919) | After (run_2026-12-11_2028) |
+|---|---|---|
+| Rule score | 72/75 (96 %) | **75/75 (100 %)** |
+| Per repeat | 24 · 24 · 24 | **25 · 25 · 25** |
+| `rule4_warning_checks_tickets` | 0/3 | **3/3** |
+| `list_not_running` (human review) | 2/3 | **3/3** |
+| After human review | 71/75 (95 %) | **75/75** (both targets read in all repeats; all 25 answers of repeat 1 read, all correct) |
+| Average time per case | 23.4 s | 23.0 s (max 59.0 → 35.1 s) |
+
+- **No regressions** in any group. **Positive side effect:** lookups now mention open tickets too (e.g. WLD-01 → its high-priority servo
+  fault), which is more useful for a technician; the longer tool results did not make answers slower.
+- 8 cases had slightly different wording across repeats but the same facts (expected: not fully deterministic).
+- **Honest limits:** 100 % on 25 cases I wrote myself, partly after seeing the failures, is **not** "the agent is perfect". The eval set is
+  small, and fixing exactly what it measures can overfit it. Next step would be new, unseen cases (and more repeats).
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1375,6 +1431,8 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 
 - **Official eval baseline** (11 Dec 2026, run_2026-12-11_1919, 25 cases × 3 repeats): rules **72/75 (96 %)**, 24/25 in every repeat;
   **71/75 (95 %)** after human review; 23.4 s average per case. Systematic failure: rule 4 (0/3); flaky: warning ≠ not running (2/3).
+
+- **After M8 fixes** (11 Dec 2026, run_2026-12-11_2028, 25 × 3): rules **75/75**, 25/25 every repeat; both targets 3/3; 23.0 s average.
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -1486,6 +1544,9 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Fail closed:** when unsure (unknown role), allow nothing.
 - **Cold start:** the first request after idle is slow because something (here the model) must be loaded first.
 - **Flaky case:** passes sometimes and fails sometimes with the same code (here `list_not_running`, 2/3).
+- **Moving the goalposts:** changing the test after seeing results so a change looks better; avoided by keeping the intent and re-scoring the baseline.
+- **Regression:** something that worked before breaks after a change; checked by re-running all eval cases, not only the fixed ones.
+- **Overfitting (to an eval set):** improving exactly what a small test set measures without getting better in general.
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
@@ -1590,6 +1651,9 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **How do you evaluate an LLM agent?** 25 cases with expected tools, words and actions (rule checks), plus an LLM judge that compares
   each answer with the full database facts. I measured the judge against reference labels (v1 6/6 but many false fails, v2 4/7,
   v3 7/9); with a 4B judge that's not reliable enough, so rules are the score and the judge only flags cases for human review.
+- **What improved your agent most?** Changing what the tools return, not the prompt: open tickets inside `get_machine_status` (rule-4
+  case 0/3 → 3/3) and a computed `is_running` (flaky case 2/3 → 3/3). Same evals before and after: 72/75 → 75/75 by rules, 71/75 → 75/75
+  reviewed, no regressions, same speed. I also say clearly that 25 self-written cases can be overfitted.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -1607,6 +1671,6 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
 | **M7** | 25 eval cases (rule checks + LLM-as-judge) → baseline score | ✅ Done (11 Dec 2026): 72/75 rules, 71/75 reviewed |
-| M8 | Improve, re-run evals, before/after table, README, demo GIF | Next |
+| M8 | Improve, re-run evals, before/after table, README, demo GIF | 🟡 In progress: 8.1–8.3 (11 Dec 2026) |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.

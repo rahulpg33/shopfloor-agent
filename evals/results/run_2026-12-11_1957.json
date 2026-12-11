@@ -1,0 +1,47 @@
+[
+  {
+    "id": "list_not_running",
+    "group": "list",
+    "role": "operator",
+    "repeat": 1,
+    "question": "Which machines are not running right now?",
+    "answer": "The machines that are not running right now are:\n*   **WLD-01** (Robotic welding cell) on Line 3, status: down.\n*   **CMP-01** (Screw air compressor) in Utilities, status: maintenance.",
+    "tools_used": [
+      "list_machines",
+      "list_machines"
+    ],
+    "seconds": 41.2,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_not_running",
+    "group": "list",
+    "role": "operator",
+    "repeat": 2,
+    "question": "Which machines are not running right now?",
+    "answer": "The machines that are not running right now are:\n*   **WLD-01** (Robotic welding cell) on Line 3, status: down.\n*   **CMP-01** (Screw air compressor) in Utilities, status: maintenance.",
+    "tools_used": [
+      "list_machines",
+      "list_machines"
+    ],
+    "seconds": 17.3,
+    "created_tickets": [],
+    "error": null
+  },
+  {
+    "id": "list_not_running",
+    "group": "list",
+    "role": "operator",
+    "repeat": 3,
+    "question": "Which machines are not running right now?",
+    "answer": "The machines that are not running right now are:\n*   **WLD-01** (Robotic welding cell) on Line 3, status: down.\n*   **CMP-01** (Screw air compressor) in Utilities, status: maintenance.",
+    "tools_used": [
+      "list_machines",
+      "list_machines"
+    ],
+    "seconds": 16.8,
+    "created_tickets": [],
+    "error": null
+  }
+]
