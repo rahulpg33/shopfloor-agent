@@ -1444,6 +1444,15 @@ then demo GIF, final README, CV bullets, LinkedIn post and interview questions.
   "Run it locally", **"What I'd improve"** section (unseen eval cases, better judge, one MCP connection per app, self-hosted Langfuse,
   separate test DB, speed).
 
+**CV updated (11 Dec 2026):** `D:\Downz\Rahul_Girijan_CV_AI_Engineer_Dec2026.pdf` (2 pages, same layout as the AI-Engineer CV).
+Shopfloor Agent is now the first project, with the 3 bullets above. Skills now in use rather than "learning": FastAPI, OpenAPI/Swagger,
+LangGraph, Ollama, MCP servers and clients, PostgreSQL, OAuth2/JWT, role-based access, Docker Compose, pytest, ruff, Langfuse, LLM evaluation.
+3Kubik dates set to 04/2026 – 09/2026.
+
+**LinkedIn post (final draft, 11 Dec 2026):** short version (~700 characters), no timeline, written as a description of the demo
+video (`docs/shopfloor_agent_demo.mp4`, 25 s, made from `demo.gif` because LinkedIn handles MP4 video better than GIFs).
+Story: 72/75 → traces showed unclear tool data → 2 tool fields → 75/75. Repo link goes in the **first comment**, not in the post.
+
 **M8 done ✅ (11 Dec 2026). Project complete: 8 of 8 milestones** (M0 setup → M8 improve and present), about 3½ weeks at 5–10 h/week.
 
 ## 4. Measurements
