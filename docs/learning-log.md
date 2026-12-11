@@ -1269,6 +1269,62 @@ expected results, scored automatically, run from a known database state → a **
   this run is at most 23/25.
 - Positive: `operator_create_denied` now says "only technicians can do that" (the role-aware prompt from 5.6 worked in this run).
 
+### 7.4 LLM as judge, first version (9 Dec 2026)
+
+- `evals/judge.py`: rubric (pass only if it answers, every fact agrees with the reference, key facts present), **reason before
+  verdict**, structured output via Ollama `format=Verdict.model_json_schema()` (Pydantic, `Literal["pass","fail"]`), temperature 0,
+  judge = `qwen3.5:4b` (`JUDGE_MODEL` overridable in `.env`), reuses `check()` from `score_rules.py`, saves `judge_<run>.json`.
+- Reference labels (`evals/human_labels.yaml`, 6 cases, written by Claude and reviewed by Rahul **before** the judge ran, to avoid anchoring).
+- **Result on run_2026-12-09_1723:** judge **17/25**, rules AND judge 17/25, **agreement with labels 6/6**. It correctly failed
+  `list_not_running` (the CNC-03 error the rules missed) and `rule4_warning_checks_tickets`.
+- **But 6 of its 8 fails were wrong (false fails):** `lookup_cnc03_status`, `lookup_wld01_hours`, `lookup_lowercase_id`,
+  `tickets_work_first`, `stock_drive_belt`, `technician_no_ticket_unless_asked`. In every one, the agent added **true** details
+  (operating hours, dates, other tickets, shelf location) that were **not in my short reference**, and the judge called them "invented".
+- **Root cause:** the judge only knows the reference. It cannot tell "true but not in the reference" from "invented".
+  The rubric line "extra correct details don't matter" is useless if the judge can't check correctness.
+- **Second lesson:** 6/6 agreement looked perfect, but the 6 labelled cases didn't include this situation (correct answer with
+  extra true details). **A small label set only proves agreement on the kinds of cases it contains.**
+- Hand-corrected reading of this run: **23/25** (only `rule4_warning_checks_tickets` and `list_not_running` really fail).
+- Outlier: the judge call for `rule4_warning_checks_tickets` took 174.0 s (others 11–21 s); not investigated.
+
+### 7.4b Judge v2 with the full facts (9 Dec 2026)
+
+- Change: judge gets **FACTS** (complete demo database as text via `load_facts()`) + question + reference + answer; rubric: extra
+  details are fine only if they are in the FACTS. 7th label added: `lookup_cnc03_status: pass` (correct answer with extra true details).
+- **Result: judge 19/25, agreement 4/7** (v1: 17/25, 6/6). The false fails on extra true details are **fixed** (all 5 lookups pass),
+  but new errors appeared:
+
+| Case | Judge v2 | Correct | Cause |
+|---|---|---|---|
+| `list_not_running` | pass | **fail** | judge **misread** the answer ("correctly notes CNC-03 is still running", which it doesn't say); the FACTS show status "warning" but don't define it |
+| `technician_create_ticket` | fail | pass | **my design flaw:** ticket #7 was deleted after the case, so it isn't in the FACTS → judge calls it invented |
+| `technician_no_ticket_unless_asked` | fail | pass | **my design flaw:** the reference contains a *behaviour* ("no ticket should be created"), judge expects the answer to say it |
+| `operator_create_denied` | fail | pass | same: behaviour wording in the reference; judge penalised a helpful offer |
+| `tickets_work_first` | fail | pass | judge claimed tickets 2 and 3 are not in the FACTS (they are): reasoning error |
+| `stock_bearing_quantity` | fail | pass | over-strict ("doesn't say P-1042"); took 59 s |
+
+- **Lessons:** (1) fixing one judge problem can create others → always re-check agreement after a change; (2) references must contain
+  **facts only**; behaviour (ticket created or not) is already checked by the rules; (3) the judge must see what the agent *did*
+  (created tickets), not only the database snapshot; (4) **a 4B model is an unreliable judge** for longer prompts: it misreads answers
+  and makes reasoning errors even with the facts in front of it.
+
+### 7.4c Judge v3: facts-only references, status meanings, ACTIONS (11 Dec 2026)
+
+- Changes: references contain **facts only** (behaviour is checked by the rules); FACTS start with the **status meanings**
+  (warning = still running); the judge sees the agent's **ACTIONS** (created tickets); 2 more labels (9 in total).
+- First attempt measured nothing new: the run had **started before the edits were saved** (Python reads the code at start);
+  proven by timestamps and identical word-for-word reasons. Re-run → total 645 s.
+- **Result: judge 21/25, agreement 7/9** (v1 17/25 · 6/6; v2 19/25 · 4/7).
+  - Now correct: `list_not_running` **fail** ("warning = STILL RUNNING… contradicts"), `technician_create_ticket` pass (ACTIONS),
+    `technician_no_ticket_unless_asked` pass, `stock_bearing_quantity` pass, all lookups pass.
+  - Still wrong: `operator_create_denied` (judge: the user's role "is not in the FACTS", another missing input: the judge doesn't know
+    who asked) and `tickets_work_first` (judge claims the answer doesn't say what comes first; it lists the high-priority ticket first).
+- **Decision:** 7/9 = 78 % agreement is below my 8/9 threshold → **rules = official automatic score; judge = second opinion that
+  flags cases for human review.** In this run it flagged 4: 2 real failures + 2 false flags.
+- **Baseline of run_2026-12-09_1723:** rules **24/25**; judge flagged 4; after human review **23/25** (`rule4_warning_checks_tickets`,
+  `list_not_running` fail).
+- Improvement options for M8: give the judge the user's role; a stronger judge model (bigger local or cloud: costs money).
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1294,7 +1350,7 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 
 - Cold vs warm model (9 Dec 2026, same question twice, one run each): **38.6 s cold → 16.7 s warm** (cold start ≈ +22 s).
 
-- Eval baseline, rules only (9 Dec 2026, run_2026-12-09_1723, one run): **24/25 (96 %)**; one known rule blind spot (wrong answer that passed).
+- Eval baseline (run_2026-12-09_1723, one run): rules **24/25**; LLM judge (qwen3.5:4b, 7/9 agreement with reference labels) flagged 4; **23/25 after human review**.
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -1381,6 +1437,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **async / await:** Python's way to wait for slow things (network, other programs) without freezing.
 - **Audit log:** a permanent record of who did what and when.
 - **Authentication vs authorization:** who are you (login) vs what may you do (role).
+- **Anchoring bias:** being pulled towards a number or verdict you saw first.
 - **Admin / elevated:** running with rights to change system settings (the blue "Yes" prompt).
 - **CASE WHEN:** SQL's if/else, e.g. turn quantity 0 into `'OUT OF STOCK'`.
 - **Bind mount:** a folder from my PC shown inside a container (my `db/init` SQL files).
@@ -1411,6 +1468,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Graph (LangGraph):** an agent drawn as a flowchart: state, nodes (steps) and edges (arrows, some conditional).
 - **HTTP status code:** number in every web answer: 200 OK, 404 not found, 422 bad input, 500 server error.
 - **Hash (password):** one-way fingerprint of a password; the real password cannot be recovered from it.
+- **False fail / false pass:** a grader rejects a correct answer / accepts a wrong one.
 - **Hash (commit ID):** a unique fingerprint of a commit, shown short like `c43663a`.
 - **Identity column:** a number the database fills in automatically (1, 2, 3 …, gaps possible).
 - **Idempotent:** running it twice gives the same result as once.
@@ -1419,6 +1477,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Integration test:** checks several parts together (here: tools + real database).
 - **JWT:** signed token `header.payload.signature`; readable by anyone, unforgeable without the secret key.
 - **Dependency (FastAPI `Depends`):** a function FastAPI runs before an endpoint, e.g. the login guard.
+- **LLM-as-a-judge:** using a language model to grade another model's answers against a rubric.
 - **Kernel:** the core of an OS that talks to the hardware.
 - **Linter:** a tool that reads code and reports problems and bad habits without running it.
 - **Least privilege:** give every user or process only the rights it really needs.
@@ -1503,6 +1562,9 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **How did you find out why your agent was sometimes 2× slower?** I traced every step with Langfuse and saw the first model call
   was always the slow one after a pause. Hypothesis: cold start. Experiment: unload the model, ask the same question twice →
   38.6 s vs 16.7 s. Confirmed, then decided how long to keep the model in RAM.
+- **How do you evaluate an LLM agent?** 25 cases with expected tools, words and actions (rule checks), plus an LLM judge that compares
+  each answer with the full database facts. I measured the judge against reference labels (v1 6/6 but many false fails, v2 4/7,
+  v3 7/9); with a 4B judge that's not reliable enough, so rules are the score and the judge only flags cases for human review.
 - **A debugging example:** my WSL memory limit didn't apply. I checked the result (`free -h`), then the input
   (the file was 0 bytes), fixed it, and verified again.
 
@@ -1519,7 +1581,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
-| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1–7.3 done (9 Dec 2026) |
+| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1–7.4 done (11 Dec 2026) |
 | M8 | Improve, re-run evals, before/after table, README, demo GIF | |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.

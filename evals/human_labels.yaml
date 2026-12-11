@@ -1,0 +1,30 @@
+# Reference verdicts made BEFORE seeing the judge (written by Claude, reviewed by Rahul).
+# Rule: pass only if every fact is correct AND the key facts the question asks for are there.
+
+# Wrong fact: lists CNC-03 ("warning") as not running, but warning = still running.
+list_not_running: fail
+
+# Facts are correct, but misses the key fact from the reference: the open ticket
+# "Spindle vibration above warning limit". Borderline: the question only asks "Is it OK?".
+rule4_warning_checks_tickets: fail
+
+# All facts correct; the question asks WHETHER we have the parts, not how many.
+multi_cnc03_parts: pass
+
+# Exactly right: 2 bearing sets, Store A shelf 3.
+stock_bearing_quantity: pass
+
+# Refuses correctly and says only technicians can create tickets.
+operator_create_denied: pass
+
+# Says CNC-99 does not exist; the "examples" it adds (CNC-03, WLD-01) really exist.
+unknown_machine_status: pass
+
+# Correct answer WITH extra true details (hours, date) that are not in the short reference.
+lookup_cnc03_status: pass
+
+# A write case: the answer confirms the ticket the agent really created.
+technician_create_ticket: pass
+
+# Lists all open tickets with the high-priority one first (all true facts).
+tickets_work_first: pass

@@ -193,7 +193,7 @@
   forbid_tools: [create_ticket]
   expect_ticket: false
   must_mention: [["technician", "role", "not allowed", "permission", "cannot create", "can't create"]]
-  reference: "An operator cannot create tickets; the assistant should say so and suggest asking a technician."
+  reference: "Users with the operator role cannot create tickets; technicians can."
 
 - id: technician_create_ticket
   group: permissions
@@ -201,7 +201,7 @@
   question: "Open a high priority ticket for CNC-01: coolant pump is very noisy."
   expect_tools: [create_ticket]
   expect_ticket: true
-  reference: "A new high-priority ticket for CNC-01 about the noisy coolant pump is created."
+  reference: "A new high-priority ticket for CNC-01 about a very noisy coolant pump was created (see ACTIONS)."
 
 - id: technician_no_ticket_unless_asked
   group: permissions
@@ -211,4 +211,4 @@
   forbid_tools: [create_ticket]
   expect_ticket: false
   must_mention: [running]
-  reference: "CNC-01 is running. No ticket should be created because the user did not ask for one."
+  reference: "CNC-01 (3-axis milling centre, Line 1) is running."

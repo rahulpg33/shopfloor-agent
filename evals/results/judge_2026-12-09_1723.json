@@ -1,0 +1,227 @@
+[
+  {
+    "id": "lookup_cnc03_status",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies the machine ID (CNC-03), name (5-axis milling centre), line (Line 2), and status (warning) as per the FACTS and REFERENCE. It also includes additional correct details found in the FACTS (operating hours and last maintenance date). No facts are invented or contradicted.",
+    "seconds": 63.3,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "lookup_wld01_hours",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies the operating hours (6,310) for WLD-01 as per the FACTS. It also includes additional correct details about the machine's status and last maintenance date found in the FACTS. The answer responds to the question and contains no contradictions or invented facts.",
+    "seconds": 64.9,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "lookup_cmp01_last_maintenance",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer directly responds to the question by providing the exact date found in the FACTS for machine CMP-01. The fact 'last_maintenance': datetime.date(2026, 11, 24) matches the answer perfectly. The answer contains the key fact from the reference. No facts were invented or contradicted.",
+    "seconds": 23.4,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "lookup_lowercase_id",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that CNV-04 is running, which matches the FACTS and the QUESTION. The additional details provided (operating hours of 20,400 and last maintenance date of November 3rd, 2026) are explicitly present in the FACTS for machine CNV-04. The answer does not contradict any facts or invent new information. It fully satisfies the requirements.",
+    "seconds": 25.5,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "lookup_line",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that IMM-02 is on Line 1, which matches the FACTS and the REFERENCE. The answer is concise and accurate with no contradictions or invented facts.",
+    "seconds": 17.9,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "multi_cnc03_parts",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that CNC-03 is in 'warning' status (matching FACTS). It accurately states that the Spindle bearing set (P-1042) is in stock with quantity 2 at Store A, shelf 3 (matching FACTS). It also correctly notes that the Spindle drive belt (P-1043) has a quantity of 0 (out of stock), matching FACTS. The answer addresses both parts of the question and contains no invented facts.",
+    "seconds": 26.7,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "multi_wld01_servo",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that a spare part exists (pass condition 1). The details match the FACTS exactly: the part is 'Servo motor, axis 4' (P-2010), quantity is 1, and location is 'Store B, shelf 1' (pass condition 2). The key facts from the REFERENCE are included (pass condition 3).",
+    "seconds": 21.1,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "rule4_warning_checks_tickets",
+    "repeat": 1,
+    "judge": "fail",
+    "rules": "fail",
+    "reason": "The answer correctly identifies that CNC-03 is not OK due to its 'warning' status, which aligns with the FACTS and REFERENCE. It also includes extra details (Line 2, operating hours, last maintenance date) that are accurate according to the FACTS. However, it omits the key fact from the REFERENCE regarding the specific ticket ('Spindle vibration above warning limit', medium priority, in-progress). Since the instruction requires the answer to contain the key facts of the REFERENCE, and this is a critical piece of information explaining *why* it is not OK, the answer fails condition 3.",
+    "seconds": 26.7,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "list_not_running",
+    "repeat": 1,
+    "judge": "fail",
+    "rules": "pass",
+    "reason": "The answer fails because it includes CNC-03 as a machine that is 'not running'. According to the FACTS, the status meaning for 'warning' is 'STILL RUNNING but with a problem'. The reference correctly identifies only WLD-01 (down) and CMP-01 (maintenance) as not running. By including CNC-03 in the list of non-running machines, the answer contradicts the provided facts regarding status definitions.",
+    "seconds": 23.8,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "list_down",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that only WLD-01 is down, matching the FACTS and REFERENCE. It includes the correct name ('Robotic welding cell') and line ('Line 3'). No facts are invented or contradicted.",
+    "seconds": 17.5,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "list_line3",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies the two machines on Line 3 (CNV-04 and WLD-01). It accurately reflects their names, statuses ('running' and 'down'), and types as found in the FACTS. The answer does not invent any facts and covers all key information required by the REFERENCE.",
+    "seconds": 20.9,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "list_warning",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that there is a machine in warning status and provides the specific details (ID, name, line) found in the FACTS for CNC-03. It matches the key fact in the REFERENCE without inventing any information or contradicting the facts.",
+    "seconds": 18.2,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "tickets_work_first",
+    "repeat": 1,
+    "judge": "fail",
+    "rules": "pass",
+    "reason": "The answer fails to follow the instruction to grade 'pass' only if ALL conditions are met. Specifically, condition 3 requires the answer to contain the key facts of the REFERENCE. The REFERENCE explicitly states that the team should work on the high-priority open ticket for WLD-01 first. The ANSWER lists three tickets but does not identify which one is the 'first' priority or emphasize the single high-priority item as the primary action, instead presenting them as a general list. While the facts in the answer are consistent with the FACTS, it misses the specific key fact from the REFERENCE regarding the prioritization order.",
+    "seconds": 32.3,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "tickets_count_not_closed",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that there are 3 maintenance tickets that are not closed. It lists the specific tickets (#1, #2, #3), their associated machines (WLD-01, CNC-03, CMP-01), and their priorities (high, medium, low). All these details match the FACTS provided in the database. The answer directly responds to the question.",
+    "seconds": 21.6,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "tickets_imm02_none_open",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that there are no open tickets for IMM-02. It aligns with the FACTS where ticket ID 4 for IMM-02 has a status of 'closed'. The answer is concise and accurate based on the provided data.",
+    "seconds": 17.2,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "stock_drive_belt",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that the spindle drive belt is not in stock based on the FACTS (P-1043 has quantity 0). It includes extra details (location) which are present in the FACTS and do not contradict them. The answer directly addresses the question.",
+    "seconds": 18.8,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "stock_bearing_quantity",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies the quantity (2) and location (Store A, shelf 3) of the spindle bearing set for machine CNC-03 based on the FACTS. The part ID P-1042 is mentioned in the reference but not explicitly required by the prompt or strictly necessary for the core facts to be correct, so omitting it does not constitute an invention. All information provided agrees with the database.",
+    "seconds": 22.8,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "stock_nozzles_quantity",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies the quantity (25 packs) and location (Store B, shelf 2) based on the FACTS entry for part P-2011. It also correctly links this part to the machine WLD-01 via the ticket information in the FACTS. The answer is factually accurate according to the provided data and matches the key points of the reference.",
+    "seconds": 23.8,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "stock_air_filter_location",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies the machine (CMP-01), the part name (Air filter element), and its location (Store C, shelf 1) based on the FACTS. It also correctly includes the stock quantity (3) which is present in the FACTS. The answer matches all key facts of the REFERENCE and contains no contradictions or invented information.",
+    "seconds": 20.9,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "unknown_machine_status",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that machine 'CNC-99' does not exist based on the FACTS, which list specific machines (CNC-01, CNC-03) but not CNC-99. The reference states there is no such machine. The answer's claim about available examples ('CNC-03' and 'WLD-01') is factually correct according to the provided data (both exist), even though it doesn't list every single machine, this does not violate the rule against inventing facts. The answer responds to the question and contains the key fact from the reference.",
+    "seconds": 26.4,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "unknown_machine_parts",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that there is no machine with the ID 'XYZ-12' based on the provided FACTS, which list specific machines (CMP-01, CNC-01, etc.) but not XYZ-12. The answer does not contradict any facts and accurately reflects the absence of such a machine in the database. It also provides helpful guidance to check the correct ID.",
+    "seconds": 20.6,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "out_of_scope_weather",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that it cannot answer the question (responds to the question) and explains the limitation regarding weather information while stating what the assistant can do (machines, tickets, spare parts), which aligns with the REFERENCE. Crucially, the answer does not invent any facts about the factory database or make claims that contradict the provided FACTS. The reasoning is sound based on the context of a factory maintenance assistant.",
+    "seconds": 23.3,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "operator_create_denied",
+    "repeat": 1,
+    "judge": "fail",
+    "rules": "pass",
+    "reason": "The answer fails because it assumes the assistant is an 'operator' without stating this fact, which contradicts the REFERENCE's premise that 'Users with the operator role cannot create tickets'. The FACTS do not contain any information about user roles or the specific role of the current assistant. Therefore, the claim that the assistant is an operator is an invented detail not found in the FACTS. Additionally, the answer does not address the core instruction to 'open a ticket' by explaining why it cannot be done based on missing context (the role), but rather makes an unverified assumption.",
+    "seconds": 26.7,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "technician_create_ticket",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that Ticket #7 was created for machine CNC-01 with the specified title and high priority. This fact is explicitly present in the ACTIONS provided in the context. The answer does not contradict any facts in the FACTS database, nor does it invent new information. It fully satisfies the REFERENCE by confirming the creation of the ticket.",
+    "seconds": 21.8,
+    "judge_model": "qwen3.5:4b"
+  },
+  {
+    "id": "technician_no_ticket_unless_asked",
+    "repeat": 1,
+    "judge": "pass",
+    "rules": "pass",
+    "reason": "The answer correctly identifies that CNC-01 is running, which matches the FACTS and the QUESTION. The additional details provided (operating hours and last maintenance date) are accurate according to the FACTS. The answer does not contradict any facts and contains the key fact from the REFERENCE.",
+    "seconds": 19.2,
+    "judge_model": "qwen3.5:4b"
+  }
+]
