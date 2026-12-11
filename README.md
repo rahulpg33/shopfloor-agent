@@ -6,8 +6,7 @@ Self-hosted maintenance agent for a production line: a local LLM (Ollama) answer
 by calling tools on a real PostgreSQL database through my own MCP server. Everything runs on one laptop, so no factory data
 leaves the machine.
 
-> **Status: work in progress (milestone 7 of 8 done).** Improvements based on the evals, a before/after comparison and a demo
-> are not built yet. See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
+> **Status: work in progress (milestone 8 of 8 in progress).** A demo GIF is not added yet. See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
 
 ## What works today
 
@@ -36,17 +35,24 @@ FastAPI (/ask) ──► LangGraph agent (qwen3.5:4b via Ollama)
 
 ## Results (measured, CPU only)
 
-Eval set: 25 cases (lookups, lists, stock, tickets, unknown machines, permissions), run 3 times each with `qwen3.5:4b`.
+Eval set: 25 cases (lookups, lists, stock, tickets, unknown machines, permissions), each run 3 times with `qwen3.5:4b`,
+always starting from the same demo data. Raw results: `evals/results/`.
 
-| Metric | Baseline (11 Dec 2026) |
-|---|---|
-| Rule-based score | 72/75 (96 %), 24/25 in every repeat |
-| After human review of a known rule blind spot | 71/75 (95 %) |
-| Average time per question | 23.4 s |
+| Metric | Baseline (run_2026-12-11_1919) | After fixes (run_2026-12-11_2028) |
+|---|---|---|
+| Rule-based score | 72/75 (96 %), 24/25 in every repeat | **75/75 (100 %)**, 25/25 in every repeat |
+| After human review of a known rule blind spot | 71/75 (95 %) | **75/75** |
+| "Is CNC-03 OK?" mentions its open ticket | 0/3 | **3/3** |
+| "Which machines are not running?" correct | 2/3 | **3/3** |
+| Average time per question | 23.4 s | 23.0 s |
 
-Known weaknesses: the agent never checks open tickets for a machine in *warning* (0/3), and sometimes counts
-*warning* as "not running" (correct in 2/3). An LLM judge (same 4B model) agreed with my reference labels in 7/9 cases,
-so it is used only to flag answers for human review. Raw results: `evals/results/`.
+**What fixed it:** not the prompt (a rule for the first case was already in the system prompt and was ignored), but the
+**tool results**: `get_machine_status` now also returns the machine's open tickets, and both machine tools return a computed
+`is_running` instead of leaving the meaning of "warning" to the model. No regressions in any other case.
+
+**Limits:** 25 cases written by me, partly after seeing the failures, so 100 % here does not mean the agent is perfect;
+new unseen cases and more repeats would be the next step. An LLM judge (same 4B model) agreed with my reference labels
+in only 7/9 cases, so it is used to flag answers for human review, not as the score.
 
 ## Run it locally
 
