@@ -65,6 +65,23 @@ def main() -> None:
     for group, (ok, total) in sorted(per_group.items()):
         print(f"  {group:<12} {ok}/{total}")
 
+    seconds = [r["seconds"] for r in results]
+    print(f"\nAverage time per case: {sum(seconds) / len(seconds):.1f} s (min {min(seconds)} s, max {max(seconds)} s)")
+
+    repeats = sorted({r["repeat"] for r in results})
+    if len(repeats) > 1:
+        print("\nScore per repeat:")
+        for repeat in repeats:
+            run = [r for r in results if r["repeat"] == repeat]
+            ok = sum(not check(cases[r["id"]], r) for r in run)
+            print(f"  repeat {repeat}: {ok}/{len(run)}")
+        print("\nCases that did not pass every time:")
+        for case_id in cases:
+            runs = [r for r in results if r["id"] == case_id]
+            ok = sum(not check(cases[case_id], r) for r in runs)
+            if runs and ok < len(runs):
+                print(f"  {case_id:<35} passed {ok}/{len(runs)}")
+
 
 if __name__ == "__main__":
     main()

@@ -6,7 +6,7 @@ Self-hosted maintenance agent for a production line: a local LLM (Ollama) answer
 by calling tools on a real PostgreSQL database through my own MCP server. Everything runs on one laptop, so no factory data
 leaves the machine.
 
-> **Status: work in progress (milestone 6 of 8 done).** Evals and the full README with measured results and a demo
+> **Status: work in progress (milestone 7 of 8 done).** Improvements based on the evals, a before/after comparison and a demo
 > are not built yet. See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
 
 ## What works today
@@ -33,6 +33,20 @@ FastAPI (/ask) ──► LangGraph agent (qwen3.5:4b via Ollama)
                         ▼
                   my MCP server (stdio) ──► PostgreSQL 18 (Docker)
 ```
+
+## Results (measured, CPU only)
+
+Eval set: 25 cases (lookups, lists, stock, tickets, unknown machines, permissions), run 3 times each with `qwen3.5:4b`.
+
+| Metric | Baseline (11 Dec 2026) |
+|---|---|
+| Rule-based score | 72/75 (96 %), 24/25 in every repeat |
+| After human review of a known rule blind spot | 71/75 (95 %) |
+| Average time per question | 23.4 s |
+
+Known weaknesses: the agent never checks open tickets for a machine in *warning* (0/3), and sometimes counts
+*warning* as "not running" (correct in 2/3). An LLM judge (same 4B model) agreed with my reference labels in 7/9 cases,
+so it is used only to flag answers for human review. Raw results: `evals/results/`.
 
 ## Run it locally
 

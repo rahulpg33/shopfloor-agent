@@ -27,7 +27,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3f. M4: Web API, tests and CI](#3f-m4-web-api-tests-and-ci)
    - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
    - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse)
-   - [3i. M7: Evals and baseline](#3i-m7-evals-and-baseline-in-progress)
+   - [3i. M7: Evals and baseline](#3i-m7-evals-and-baseline)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -604,6 +604,11 @@ One sentence per alternative. ✅ = what I use in shopfloor-agent.
 - **Structured output (JSON fields)**: exact checks, changes how the agent talks.
 - **LLM as judge**: understands meaning; slower, can be wrong.
 - **Human review**: gold standard; slow and expensive.
+
+**Measuring stability**
+- ✅ **3 repeats**: shows variation at ~30 min per measurement.
+- **5–10 repeats**: more reliable, 1–2 h on a CPU.
+- **pass@k / pass^k**: passes at least once / every time in k tries (standard agent metrics).
 
 **Connecting an AI to tools**
 - ✅ **MCP**: a standard plug, so tools are built once and any MCP-compatible AI can use them.
@@ -1217,7 +1222,7 @@ and 62 s another time?" with data instead of guesses (**LLM observability**).
 **M6 done ✅ (9 Dec 2026):** every agent run traced in Langfuse Cloud (EU) with user, role, model generations (tokens) and tool
 spans; cold start found and measured (38.6 s → 16.7 s).
 
-## 3i. M7: Evals and baseline (in progress)
+## 3i. M7: Evals and baseline
 
 **Goal of M7:** turn single-run impressions ("4/5", "partly followed the prompt") into **measured numbers**: 25 eval cases with
 expected results, scored automatically, run from a known database state → a **baseline score** for M8 to improve.
@@ -1325,6 +1330,22 @@ expected results, scored automatically, run from a known database state → a **
   `list_not_running` fail).
 - Improvement options for M8: give the judge the user's role; a stronger judge model (bigger local or cloud: costs money).
 
+### 7.5 Stability: 3 repeats → official baseline (11 Dec 2026)
+
+- `score_rules.py` extended: average/min/max time per case; for repeated runs the score per repeat and the cases that did not
+  pass every time (simple pass^3).
+- `reset_db.ps1` → `run_evals.py --repeat 3` → `evals/results/run_2026-12-11_1919.json`: **75 results, 0 errors, 29.2 min**,
+  average **23.4 s** per case (min 14.8 s, max 59.0 s).
+- **Rules: 72/75 = 96 %; per repeat 24/25, 24/25, 24/25** (no spread).
+- Only rule failure: `rule4_warning_checks_tickets` **0/3** → a **systematic** weakness (never checks open tickets for a machine in warning).
+- Human review of the known rule blind spot `list_not_running`: wrong (CNC-03 listed as not running) in **repeat 1 only**
+  (it called `list_machines` 3× there, 2× in the correct runs) → **flaky, 2/3**.
+- **Official baseline (run_2026-12-11_1919, qwen3.5:4b, CPU): 72/75 by rules; 71/75 (95 %) after human review of the known blind spot.**
+  Per repeat after review: 23, 24, 24. Two targets for M8: rule 4 (systematic) and "warning ≠ not running" (flaky).
+
+**M7 done ✅ (11 Dec 2026):** 25 eval cases, runner with repeats, rule scoring, LLM judge measured against reference labels
+(7/9, used as review aid), stable baseline 72/75 rules / 71/75 reviewed.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1351,6 +1372,9 @@ Ollama with `qwen3.5:4b` (Q4_K_M), prompt: *"Explain what a PLC is in 3 sentence
 - Cold vs warm model (9 Dec 2026, same question twice, one run each): **38.6 s cold → 16.7 s warm** (cold start ≈ +22 s).
 
 - Eval baseline (run_2026-12-09_1723, one run): rules **24/25**; LLM judge (qwen3.5:4b, 7/9 agreement with reference labels) flagged 4; **23/25 after human review**.
+
+- **Official eval baseline** (11 Dec 2026, run_2026-12-11_1919, 25 cases × 3 repeats): rules **72/75 (96 %)**, 24/25 in every repeat;
+  **71/75 (95 %)** after human review; 23.4 s average per case. Systematic failure: rule 4 (0/3); flaky: warning ≠ not running (2/3).
 
 **README-ready line:** *Local inference on an Intel i5-11320H (CPU only): Qwen 3.5 4B generates ~9.5 tokens/s using 3.1 GB RAM.
 Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 95 generated tokens).*
@@ -1461,6 +1485,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 - **Formatter:** a tool that rewrites code layout consistently (spaces, quotes, line breaks).
 - **Fail closed:** when unsure (unknown role), allow nothing.
 - **Cold start:** the first request after idle is slow because something (here the model) must be loaded first.
+- **Flaky case:** passes sometimes and fails sometimes with the same code (here `list_not_running`, 2/3).
 - **Flag:** an option after a command, e.g. `--verbose`, `-d`.
 - **Healthcheck:** a command Docker runs regularly to see if the service really works.
 - **Dependency:** a package that another package needs to work (installed automatically).
@@ -1581,7 +1606,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M4** | FastAPI + Swagger, pytest, GitHub Actions CI | ✅ Done (3 Dec 2026) |
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
-| M7 | 25 eval cases (rule checks + LLM-as-judge) → baseline score | 🟡 In progress: 7.1–7.4 done (11 Dec 2026) |
-| M8 | Improve, re-run evals, before/after table, README, demo GIF | |
+| **M7** | 25 eval cases (rule checks + LLM-as-judge) → baseline score | ✅ Done (11 Dec 2026): 72/75 rules, 71/75 reviewed |
+| M8 | Improve, re-run evals, before/after table, README, demo GIF | Next |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.
