@@ -1402,6 +1402,20 @@ then demo GIF, final README, CV bullets, LinkedIn post and interview questions.
 - **Honest limits:** 100 % on 25 cases I wrote myself, partly after seeing the failures, is **not** "the agent is perfect". The eval set is
   small, and fixing exactly what it measures can overfit it. Next step would be new, unseen cases (and more repeats).
 
+- README Results section rewritten with the before/after table, "what fixed it" and limits; status "milestone 8 of 8 in progress".
+
+### 8.4 Demo GIF (11 Dec 2026)
+
+- Recorded by Claude in the desktop app's built-in browser (Rahul typed the password himself): Swagger → Authorize as marco →
+  POST /ask "Is CNC-03 OK, and do we have the parts to repair it?" → answer (`get_machine_status` + `check_spare_part`,
+  open ticket ID 2, bearing set 2 in stock, drive belt 0, **63.5 s**). 7 screenshot frames with step captions, ~60 s waiting cut and
+  labelled, built with Pillow → `docs/demo.gif`, embedded at the top of the README. A last frame was added: the same run's
+  **Langfuse timeline** (trace 1 m 05 s, 3k tokens, user marco, technician: model 43.21 s → tools 142 ms (72 + 70 ms) → model 20.15 s),
+  read-only screenshot from Edge, cropped to the timeline → 8 frames, 497 KB.
+- Privacy check: no `.env`, no API keys; the password field is masked; the curl box with the JWT was deliberately left out.
+- Problem on the way: login gave 401 → the `users` table had been emptied by the `reset_db.ps1` runs for the evals; marco recreated
+  with `create_user.py`. The API's identical answer for "no such user" and "wrong password" (by design, 5.2) hid the reason.
+
 ## 4. Measurements
 
 All measured on my laptop (Intel i5-11320H, CPU only, 16 GB RAM), 20 Nov 2026,
@@ -1460,6 +1474,7 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | No tables after start | SQL files were empty in the saved file (edits not saved) | Saved the files, `down -v` → `up -d` | Turn on VS Code Auto Save; check file size |
 | Volume lines in the wrong place | Mounts were under the top-level `volumes:` instead of under the service | Mounts go under `services: db: volumes:`; top-level `volumes:` only names `db_data` | YAML indentation is meaning |
 | Init scripts didn't re-run | They only run on an empty volume | `docker compose down -v` (deletes data) → `up -d` | Init = first start only |
+| Swagger login: `Auth Error: Unauthorized` (401) for marco | `reset_db.ps1` (run for the evals) recreated an empty `users` table | `uv run python scripts/create_user.py marco technician "Marco Huber"` | After every DB reset, recreate the demo users; check with `SELECT username FROM users` |
 | Agent run took **590 s**, tools failed with `ConnectionTimeout: connection timeout expired` | PostgreSQL was not running (Docker not started after a break); every tool call and every audit write waited for the connection timeout | Start Docker Desktop, `docker compose up -d`, re-run | Check `docker compose ps` first; a short `connect_timeout` would make this fail in seconds instead of minutes |
 | Real Langfuse keys in `.env.example` (found before committing) | Keys were pasted into both `.env` and `.env.example` (same mistake as the DB password in M1) | Replaced them with `pk-lf-change_me` / `sk-lf-change_me`; **rotated** the keys in Langfuse because they had been displayed in a chat log | `.env.example` = placeholders only; check `git diff .env.example` before every commit; a key that was shown anywhere gets rotated |
 | `[Errno 10048] … only one usage of each socket address` when starting uvicorn | An older uvicorn server was still running on port 8000 (another terminal) | Stop it with Ctrl+C in its terminal, or find it with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and `Stop-Process -Id <id>` | One port = one program; check for old servers first |
@@ -1671,6 +1686,6 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
 | **M7** | 25 eval cases (rule checks + LLM-as-judge) → baseline score | ✅ Done (11 Dec 2026): 72/75 rules, 71/75 reviewed |
-| M8 | Improve, re-run evals, before/after table, README, demo GIF | 🟡 In progress: 8.1–8.3 (11 Dec 2026) |
+| M8 | Improve, re-run evals, before/after table, README, demo GIF | 🟡 In progress: 8.1–8.4 (11 Dec 2026) |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.

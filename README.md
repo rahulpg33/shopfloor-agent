@@ -3,10 +3,16 @@
 [![CI](https://github.com/rahulpg33/shopfloor-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/rahulpg33/shopfloor-agent/actions/workflows/ci.yml)
 
 Self-hosted maintenance agent for a production line: a local LLM (Ollama) answers questions from operators and technicians
-by calling tools on a real PostgreSQL database through my own MCP server. Everything runs on one laptop, so no factory data
-leaves the machine.
+by calling tools on a real PostgreSQL database through my own MCP server. Model, database and agent run on one laptop;
+only the optional tracing goes to Langfuse Cloud (self-hostable for a real factory).
 
-> **Status: work in progress (milestone 8 of 8 in progress).** A demo GIF is not added yet. See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
+> **Status: milestone 8 of 8 in progress** (final README polish). See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
+
+## Demo
+
+![Demo: log in as a technician in Swagger, ask the agent about CNC-03, get an answer built from two MCP tools, then see the run as a Langfuse timeline](docs/demo.gif)
+
+*Screenshots from one real run (Swagger UI, local, CPU only), ending with its Langfuse trace. About 60 s of waiting for the model is cut out.*
 
 ## What works today
 
