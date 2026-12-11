@@ -6,7 +6,7 @@ Self-hosted maintenance agent for a production line: a local LLM (Ollama) answer
 by calling tools on a real PostgreSQL database through my own MCP server. Model, database and agent run on one laptop;
 only the optional tracing goes to Langfuse Cloud (self-hostable for a real factory).
 
-> **Status: milestone 8 of 8 in progress** (final README polish). See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
+> **Status: complete** (8 milestones, Nov–Dec 2026). See [docs/learning-log.md](docs/learning-log.md) for the step-by-step log.
 
 ## Demo
 
@@ -33,10 +33,21 @@ only the optional tracing goes to Langfuse Cloud (self-hostable for a real facto
 ## Architecture
 
 ```
-FastAPI (/ask) ──► LangGraph agent (qwen3.5:4b via Ollama)
-                        │ tool calls
-                        ▼
-                  my MCP server (stdio) ──► PostgreSQL 18 (Docker)
+Browser / Swagger
+   │  POST /token (username + password) → JWT          POST /ask + JWT
+   ▼
+FastAPI ── checks JWT → user + role ──► LangGraph agent (qwen3.5:4b via Ollama, local)
+                                            │ tool calls (operator: 4 read tools,
+                                            │             technician: + create_ticket)
+                                            ▼
+                                     my MCP server (stdio, one process per request,
+                                     knows the user; re-checks the role)
+                                            │ parameterized SQL         │ every call
+                                            ▼                           ▼
+                                     PostgreSQL 18 (Docker):     audit_log table
+                                     machines, tickets, parts    (ok / error / denied)
+
+Every run is traced in Langfuse (user, role, model calls with tokens, tool calls with time).
 ```
 
 ## Results (measured, CPU only)
@@ -72,6 +83,24 @@ uv run python scripts/create_user.py marco technician "Marco Huber"   # asks for
 uv run uvicorn shopfloor_agent.api:app --port 8000   # Swagger: http://127.0.0.1:8000/docs (Authorize = log in)
 uv run pytest                   # tests (database must be running)
 ```
+
+Evals (local only, need Ollama; about 10 min per repeat on a CPU):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\reset_db.ps1   # clean demo data (empties users: re-run create_user.py)
+uv run python evals/run_evals.py --repeat 3                      # raw results to evals/results/
+uv run python evals/score_rules.py                               # rule-based score, per repeat
+uv run python evals/judge.py                                     # optional LLM judge + agreement with reference labels
+```
+
+## What I'd improve
+
+- **More and unseen eval cases** (written by someone else) and more repeats, to avoid overfitting the 25 cases I wrote.
+- **A more reliable judge:** give it the user's role, and test a stronger model; today it agrees with my labels in 7/9 cases.
+- **One MCP connection per app** instead of starting the MCP server for every request (~1.3 s each).
+- **Self-hosted Langfuse** for a real factory, so traces never leave the company.
+- **A separate test database**, so tests and evals don't write into the demo data's audit log.
+- **Speed:** a GPU or a faster model; on this CPU the model is ~99 % of the time (tools take milliseconds).
 
 ## License
 

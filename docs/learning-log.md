@@ -28,7 +28,7 @@ I add a section after every milestone. Everything here comes from runs I actuall
    - [3g. M5: Login, roles and audit log](#3g-m5-login-roles-and-audit-log)
    - [3h. M6: Tracing with Langfuse](#3h-m6-tracing-with-langfuse)
    - [3i. M7: Evals and baseline](#3i-m7-evals-and-baseline)
-   - [3j. M8: Improve, measure, present](#3j-m8-improve-measure-present-in-progress)
+   - [3j. M8: Improve, measure, present](#3j-m8-improve-measure-present)
 4. [Measurements](#4-measurements)
 5. [Problems I hit and how I fixed them](#5-problems-i-hit-and-how-i-fixed-them)
 6. [Command cheat sheet](#6-command-cheat-sheet)
@@ -1347,7 +1347,7 @@ expected results, scored automatically, run from a known database state → a **
 **M7 done ✅ (11 Dec 2026):** 25 eval cases, runner with repeats, rule scoring, LLM judge measured against reference labels
 (7/9, used as review aid), stable baseline 72/75 rules / 71/75 reviewed.
 
-## 3j. M8: Improve, measure, present (in progress)
+## 3j. M8: Improve, measure, present
 
 **Goal of M8:** fix the two weaknesses found by the evals, re-measure with the same eval set (3 repeats, before/after table),
 then demo GIF, final README, CV bullets, LinkedIn post and interview questions.
@@ -1415,6 +1415,36 @@ then demo GIF, final README, CV bullets, LinkedIn post and interview questions.
 - Privacy check: no `.env`, no API keys; the password field is masked; the curl box with the JWT was deliberately left out.
 - Problem on the way: login gave 401 → the `users` table had been emptied by the `reset_db.ps1` runs for the evals; marco recreated
   with `create_user.py`. The API's identical answer for "no such user" and "wrong password" (by design, 5.2) hid the reason.
+
+### 8.5 Career material (11 Dec 2026), written only from what the repo contains
+
+**CV bullets**
+- Built a self-hosted AI maintenance agent for a production line (LangGraph, local LLM `qwen3.5:4b` via Ollama, own MCP server in
+  Python, PostgreSQL 18, FastAPI) running on a CPU-only laptop; wrote my own MCP-v2-to-LLM adapter because the official LangChain
+  adapter did not support MCP v2.
+- Secured the agent's tool use with JWT login (argon2-hashed passwords), role-based tool access enforced on client and server, and an
+  audit log of every tool call; covered by 29 pytest tests (incl. expired and tampered tokens) in GitHub Actions CI with a Postgres
+  service container.
+- Built an evaluation pipeline (25 cases × 3 repeats, rule checks plus an LLM judge validated against reference labels) and Langfuse
+  tracing; used it to find and fix two failure modes by redesigning tool outputs, improving the rule-based score from 72/75 to 75/75
+  with no regressions.
+
+**Interview questions (answer outlines)**
+1. *Why MCP, and why your own adapter?* Standard plug for tools (build once, any MCP client); the model never touches the DB, only
+   tools I expose; `langchain-mcp-adapters` 0.3.2 required mcp<2.0 → ~40-line adapter (list tools → JSON schemas → run tool calls,
+   errors as text); trade-off: maintain it myself until the library supports v2.
+2. *How did you evaluate and improve the agent?* 25 cases with expected tools/words/actions; 3 repeats for stability; rules blind to
+   meaning → LLM judge, measured against labels (v1 6/6 but false fails, v2 4/7, v3 7/9) → rules as score, judge as review aid;
+   baseline 72/75 (71 reviewed) → tool-output fixes → 75/75; same ruler before/after, no regressions; limit: 25 self-written cases can be overfitted.
+3. *How do you stop an agent from doing something it shouldn't?* Two locks (operator's model never sees `create_ticket`; MCP server
+   refuses anyway), identity from the JWT via the server process environment (never from the model), least privilege / fail closed,
+   parameterized SQL, input validation in three layers, audit log with ok/error/denied, tests that attack tokens.
+
+- Final README: status **complete**, new architecture diagram (JWT, roles, MCP re-check, audit log, Langfuse), eval commands in
+  "Run it locally", **"What I'd improve"** section (unseen eval cases, better judge, one MCP connection per app, self-hosted Langfuse,
+  separate test DB, speed).
+
+**M8 done ✅ (11 Dec 2026). Project complete: 8 of 8 milestones** (M0 setup → M8 improve and present), about 3½ weeks at 5–10 h/week.
 
 ## 4. Measurements
 
@@ -1686,6 +1716,6 @@ Disabling thinking mode cut a 3-sentence answer from 151 s to 10.3 s (1,300 → 
 | **M5** | Login with roles (JWT), tool filtering, audit log | ✅ Done (8 Dec 2026) |
 | **M6** | Langfuse tracing | ✅ Done (9 Dec 2026) |
 | **M7** | 25 eval cases (rule checks + LLM-as-judge) → baseline score | ✅ Done (11 Dec 2026): 72/75 rules, 71/75 reviewed |
-| M8 | Improve, re-run evals, before/after table, README, demo GIF | 🟡 In progress: 8.1–8.4 (11 Dec 2026) |
+| **M8** | Improve, re-run evals, before/after table, README, demo GIF | ✅ Done (11 Dec 2026): 75/75 rules, demo GIF, final README |
 
 **Open checks from M0:** confirm `uv run shopfloor-agent` prints the greeting, and `type .env.example` shows the 3 lines.
